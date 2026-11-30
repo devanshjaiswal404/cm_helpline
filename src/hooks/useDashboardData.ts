@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import type { AuditLog, Cluster, Grievance, Intervention } from '../types';
+
+export interface DashboardDataState {
+  clusters: Cluster[];
+  grievances: Grievance[];
+  interventions: Intervention[];
+  auditLogs: AuditLog[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  lastSyncedAt: string | null;
+  refreshData: () => Promise<void>;
+}
+
+interface FetchResult {
+  clusters: Cluster[];
+  grievances: Grievance[];
+  interventions: Intervention[];
+  auditLogs: AuditLog[];
+  error: string | null;
+}
+
+const GRIEVANCE_SELECT_COLUMNS =
+  'id, ticket_code, redacted_text, language, district, block_ward, department, category, status, reopen_count, days_to_close, cluster_id, created_at';
+
+async function fetchAllDashboardData(): Promise<FetchResult> {
+  const [clustersRes, grievancesRes, interventionsRes, auditLogsRes] =
+    await Promise.all([
+      supabase
+        .from('clusters')
+        .select('*')
+        .order('risk_score', { ascending: false }),
+      supabase
+        .from('grievances')
+        .select(GRIEVANCE_SELECT_COLUMNS)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('interventions')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false }),
+    ]);
+
+  const errors = [
+    clustersRes.error ? `clusters: ${clustersRes.error.message}` : null,
+    grievancesRes.error ? `grievances: ${grievancesRes.error.message}` : null,
+    interventionsRes.error
+      ? `interventions: ${interventionsRes.error.message}`
+      : null,
+    auditLogsRes.error ? `audit_logs: ${auditLogsRes.error.message}` : null,
+  ].filter((msg): msg is string => Boolean(msg));
+
+  if (errors.length > 0) {
+    return {
+      clusters: [],
+      grievances: [],
+      interventions: [],
+      auditLogs: [],
+      error: errors.join(' | '),
+    };
+  }
+
+  return {
+    clusters: (clustersRes.data ?? []) as Cluster[],
+    grievances: (grievancesRes.data ?? []) as Grievance[],
+    interventions: (interventionsRes.data ?? []) as Intervention[],
+    auditLogs: (auditLogsRes.data ?? []) as AuditLog[],
+    error: null,
+  };
+}
+
+export function useDashboardData(): DashboardDataState {
+  const [clusters, setClusters] = useState<Cluster[]>([]);
+  const [grievances, setGrievances] = useState<Grievance[]>([]);
+  const [interventions, setInterventions] = useState<Intervention[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  const applyResult = useCallback((result: FetchResult) => {
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+
+    setClusters(result.clusters);
+    setGrievances(result.grievances);
+    setInterventions(result.interventions);
+    setAuditLogs(result.auditLogs);
+    setLastSyncedAt(new Date().toISOString());
+    setError(null);
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    setRefreshing(true);
+    setError(null);
+
+    try {
+      const result = await fetchAllDashboardData();
+      applyResult(result);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unexpected error fetching Supabase data.';
+      setError(message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [applyResult]);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchAllDashboardData()
+      .then((result) => {
+        if (!active) return;
+        applyResult(result);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unexpected error fetching Supabase data.';
+        setError(message);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [applyResult]);
+
+  return {
+    clusters,
+    grievances,
+    interventions,
+    auditLogs,
+    loading,
+    refreshing,
+    error,
+    lastSyncedAt,
+    refreshData,
+  };
+}
