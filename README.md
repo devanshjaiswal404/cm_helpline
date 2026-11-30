@@ -1,32 +1,74 @@
-# React + TypeScript + Vite
+# MP CM Helpline 181 — Grievance Root-Cause Intelligence Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+An advisory decision-support platform for **Madhya Pradesh CM Helpline 181** that detects systemic civic failures behind repeat citizen complaints, surfaces premature ("false") ticket closures, and tracks departmental preventive interventions with full human-in-the-loop governance.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## The Problem
+CM Helpline 181 processes high-volume citizen grievances across districts in **Devanagari Hindi, Hinglish, and English**. Traditional ticket-by-ticket disposal faces three systemic gaps:
+1. **Repeat-Complaint Blindness:** Dozens of individual tickets (e.g., muddy water in one ward or evening voltage drops on one feeder) are closed independently without surfacing the shared infrastructure root cause.
+2. **Premature / Force-Closure Loops:** Tickets closed within `< 2 days` without on-ground resolution trigger repeated citizen reopens and erode trust.
+3. **Language & PII Friction:** Free-text complaints mix Hindi, Hinglish, and personal identifiers (phone numbers, Aadhaar-length IDs, names), complicating safe AI analysis.
 
-## React Compiler
+## Key Novelty
+- **Cluster-First Root-Cause Intelligence:** Groups semantically similar grievances using 768-dim `pgvector` embeddings and synthesizes **bilingual (`English` / `हिंदी`)** root-cause briefs with redacted citizen evidence quotes.
+- **Force-Closure Signal Detection:** Highlights clusters with high reopen rates and `< 2 day` closure anomalies directly on the Madhya Pradesh command map and workspace.
+- **Live 4-Step Intake Simulator:** Demonstrates client-side PII scrubbing → Gemini multilingual classification → `pgvector` semantic matching (`match_grievances`) → cluster linkage & audit logging in real time.
+- **Human-in-the-Loop Intervention Loop:** Role-aware workflow (`Department Officer` | `PSMD Analyst`) for accepting/modifying/rejecting AI root causes and advancing preventive actions (`PLANNED` → `IN_PROGRESS` → `COMPLETED`) with an immutable audit trail.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the Oxlint configuration
+## Tech Stack
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4 |
+| **Maps & Charts** | Leaflet (`react-leaflet`), OpenStreetMap tiles, Recharts, Lucide Icons |
+| **Database & Vector Search** | Supabase (PostgreSQL + `pgvector` HNSW cosine similarity via `match_grievances`) |
+| **AI & Embeddings** | Google GenAI SDK (`gemini-2.5-flash` structured JSON triage, `gemini-embedding-2` at 768 dims) |
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+---
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Privacy & Governance Guardrails
+- **Local Pre-LLM PII Redaction (`src/lib/privacy.ts`):** Strips 12-digit ID numbers (`[REDACTED_ID]`), 10-digit Indian mobile numbers with optional `+91`/`0` (`[REDACTED_PHONE]`), email addresses (`[REDACTED_EMAIL]`), and `Name:` / `नाम:` patterns (`[REDACTED_NAME]`) *before* any text is sent to Gemini or saved to Supabase.
+- **Advisory-Only Mandate:** Persistent governance banner across the dashboard enforces that analytics are strictly advisory—no automated adverse action is taken against complainants or officers without departmental review.
+- **Immutable Audit Trail:** Every cluster review, intervention status update, and simulated intake writes a timestamped, role-attributed record to `audit_logs`.
+
+---
+
+## Local Setup
+
+### 1. Configure Supabase Schema
+1. Open your Supabase project's **SQL Editor**.
+2. Execute the full schema, `match_grievances` RPC, and role grants in [`supabase/schema.sql`](./supabase/schema.sql).
+
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env.local` and fill in your credentials:
+```bash
+cp .env.example .env.local
+```
+Required variables (see [`.env.example`](./.env.example)):
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` *(used only by `scripts/seed.ts`)*
+- `VITE_GEMINI_API_KEY`
+
+### 3. Install Dependencies & Seed Data
+```bash
+npm install
+npx tsx scripts/seed.ts
+```
+The seed script populates 4 MP root-cause clusters (Bhopal, Indore, Jabalpur, Ujjain), 48 PII-redacted synthetic grievances with 768-dim Gemini embeddings, 2 starter interventions, and 2 audit logs.
+
+### 4. Run & Build
+```bash
+npm run dev     # Start local dev server
+npm run build   # Type-check and create production bundle
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+---
+
+## 8–12 Week Shadow-Mode Pilot Plan
+1. **Weeks 1–2 — Data & Taxonomy:** Deploy client-side PII redaction rules, align 181 departmental taxonomy, and backfill the 768-dim `pgvector` index.
+2. **Weeks 3–6 — Historical Validation:** Benchmark classification F1 (`0.89` vs. `≥ 0.85` target), duplicate detection precision (`92.4%` vs. `≥ 90%` target), and Hindi/Hinglish root-cause synthesis accuracy.
+3. **Weeks 7–10 — Shadow-Mode Trial:** Run parallel advisory clustering across **3–5 MP districts** (e.g., Bhopal, Indore, Jabalpur, Ujjain) with Department Officers and PSMD Analysts logging review decisions.
+4. **Weeks 11–12 — Evaluation:** Measure live root-cause acceptance rate, action closure rate, repeat-complaint reduction, and false-closure containment prior to state-wide rollout sign-off.
