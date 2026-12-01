@@ -61,17 +61,33 @@ async function postGeminiProxy<T extends { error?: string }>(
     data: { session },
   } = await supabase.auth.getSession();
 
-  if (!session?.access_token) {
-    throw new Error(
-      'Authentication required: please sign in before calling Gemini services.'
-    );
+  let accessToken = session?.access_token;
+
+  if (
+    !session ||
+    !session.expires_at ||
+    session.expires_at * 1000 <= Date.now() + 60_000 ||
+    !accessToken
+  ) {
+    const { data: refreshed, error: refreshError } =
+      await supabase.auth.refreshSession();
+
+    if (refreshError || !refreshed.session?.access_token) {
+      throw new Error(
+        refreshError?.message
+          ? `Authentication required: ${refreshError.message}`
+          : 'Authentication required: please sign in before calling Gemini services.'
+      );
+    }
+
+    accessToken = refreshed.session.access_token;
   }
 
   const response = await fetch('/api/gemini', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
+      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify(payload),
   });

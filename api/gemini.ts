@@ -479,6 +479,18 @@ export interface GeminiHandlerConfig {
 
 const ALLOWED_ROLES = new Set(['Department Officer', 'PSMD Analyst']);
 
+function pickTrimmedEnv(
+  ...values: Array<string | undefined>
+): string | undefined {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed) {
+      return trimmed;
+    }
+  }
+  return undefined;
+}
+
 function extractBearerToken(req: IncomingMessage): string | null {
   const header = req.headers.authorization;
   const raw = Array.isArray(header) ? header[0] : header;
@@ -500,7 +512,10 @@ async function verifyAuthorizedCaller(
     };
   }
 
-  if (!supabaseUrl || !supabaseKey) {
+  const cleanUrl = supabaseUrl?.trim();
+  const cleanKey = supabaseKey?.trim();
+
+  if (!cleanUrl || !cleanKey) {
     console.error('[api/gemini] Supabase URL/key missing for auth verification');
     return {
       status: 500,
@@ -509,18 +524,18 @@ async function verifyAuthorizedCaller(
   }
 
   try {
-    const supabaseClient = createClient(supabaseUrl, supabaseKey, {
+    const supabaseClient = createClient(cleanUrl, cleanKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
 
-    const { data: userData, error: userError } =
+    const { data: userData, error: authError } =
       await supabaseClient.auth.getUser(token);
 
-    if (userError || !userData?.user) {
+    if (authError || !userData?.user) {
       return {
         status: 401,
-        message: 'Unauthorized: invalid or expired session token.',
+        message: `Unauthorized: ${authError?.message || 'invalid or expired session token.'}`,
       };
     }
 
@@ -579,18 +594,18 @@ export async function handleGeminiRequest(
       ? { apiKey: configOrApiKey }
       : (configOrApiKey ?? {});
 
-  const supabaseUrl = (
-    config.supabaseUrl ??
-    process.env.SUPABASE_URL ??
+  const supabaseUrl = pickTrimmedEnv(
+    config.supabaseUrl,
+    process.env.SUPABASE_URL,
     process.env.VITE_SUPABASE_URL
-  )?.trim();
+  );
 
-  const supabaseKey = (
-    config.supabaseKey ??
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.SUPABASE_ANON_KEY ??
+  const supabaseKey = pickTrimmedEnv(
+    config.supabaseKey,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_ANON_KEY,
     process.env.VITE_SUPABASE_ANON_KEY
-  )?.trim();
+  );
 
   const authFailure = await verifyAuthorizedCaller(
     req,
@@ -615,7 +630,7 @@ export async function handleGeminiRequest(
     return;
   }
 
-  const apiKey = (config.apiKey ?? process.env.GEMINI_API_KEY)?.trim();
+  const apiKey = pickTrimmedEnv(config.apiKey, process.env.GEMINI_API_KEY);
   if (!apiKey) {
     console.error('[api/gemini] GEMINI_API_KEY is missing');
     sendJson(res, 500, {
@@ -664,11 +679,15 @@ export default async function handler(
   res: ServerResponse
 ): Promise<void> {
   await handleGeminiRequest(req, res, {
-    apiKey: process.env.GEMINI_API_KEY,
-    supabaseUrl: process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL,
-    supabaseKey:
-      process.env.SUPABASE_SERVICE_ROLE_KEY ??
-      process.env.SUPABASE_ANON_KEY ??
-      process.env.VITE_SUPABASE_ANON_KEY,
+    apiKey: pickTrimmedEnv(process.env.GEMINI_API_KEY),
+    supabaseUrl: pickTrimmedEnv(
+      process.env.SUPABASE_URL,
+      process.env.VITE_SUPABASE_URL
+    ),
+    supabaseKey: pickTrimmedEnv(
+      process.env.SUPABASE_SERVICE_ROLE_KEY,
+      process.env.SUPABASE_ANON_KEY,
+      process.env.VITE_SUPABASE_ANON_KEY
+    ),
   });
 }
