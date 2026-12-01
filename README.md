@@ -37,9 +37,15 @@ CM Helpline 181 processes high-volume citizen grievances across districts in **D
 
 ## Local Setup
 
-### 1. Configure Supabase Schema
+### 1. Configure Supabase Schema, RLS & Verified Users
+> **Important:** Editing `.sql` files in Git does **not** automatically update your live Supabase database. You must apply SQL migrations manually in the Supabase SQL Editor.
+
 1. Open your Supabase project's **SQL Editor**.
-2. Execute the full schema, `match_grievances` RPC, and role grants in [`supabase/schema.sql`](./supabase/schema.sql).
+2. For a fresh database, execute [`supabase/schema.sql`](./supabase/schema.sql). For an existing database that already has the base tables, execute [`supabase/migrations/002_rls_and_roles.sql`](./supabase/migrations/002_rls_and_roles.sql) to enable Row Level Security, least-privilege grants, and `public.user_profiles`.
+3. Create test accounts in **Supabase Dashboard → Authentication → Users → Add User**:
+   - Create one user for `Department Officer` (e.g. `officer@mp181.gov.in`)
+   - Create one user for `PSMD Analyst` (e.g. `analyst@mp181.gov.in`)
+4. Assign their server-verified roles by running the commented `INSERT INTO public.user_profiles` template at the bottom of [`supabase/migrations/002_rls_and_roles.sql`](./supabase/migrations/002_rls_and_roles.sql) in the SQL Editor.
 
 ### 2. Configure Environment Variables
 Copy `.env.example` to `.env.local` and fill in your credentials:

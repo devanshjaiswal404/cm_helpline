@@ -74,12 +74,12 @@ async function fetchAllDashboardData(): Promise<FetchResult> {
   };
 }
 
-export function useDashboardData(): DashboardDataState {
+export function useDashboardData(isAuthenticated: boolean): DashboardDataState {
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [grievances, setGrievances] = useState<Grievance[]>([]);
   const [interventions, setInterventions] = useState<Intervention[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(isAuthenticated);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -98,7 +98,23 @@ export function useDashboardData(): DashboardDataState {
     setError(null);
   }, []);
 
+  const clearData = useCallback(() => {
+    setClusters([]);
+    setGrievances([]);
+    setInterventions([]);
+    setAuditLogs([]);
+    setLastSyncedAt(null);
+    setError(null);
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
   const refreshData = useCallback(async () => {
+    if (!isAuthenticated) {
+      clearData();
+      return;
+    }
+
     setRefreshing(true);
     setError(null);
 
@@ -113,10 +129,21 @@ export function useDashboardData(): DashboardDataState {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [applyResult]);
+  }, [applyResult, clearData, isAuthenticated]);
 
   useEffect(() => {
     let active = true;
+
+    if (!isAuthenticated) {
+      Promise.resolve().then(() => {
+        if (active) {
+          clearData();
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
 
     fetchAllDashboardData()
       .then((result) => {
@@ -140,17 +167,17 @@ export function useDashboardData(): DashboardDataState {
     return () => {
       active = false;
     };
-  }, [applyResult]);
+  }, [applyResult, clearData, isAuthenticated]);
 
   return {
-    clusters,
-    grievances,
-    interventions,
-    auditLogs,
-    loading,
-    refreshing,
-    error,
-    lastSyncedAt,
+    clusters: isAuthenticated ? clusters : [],
+    grievances: isAuthenticated ? grievances : [],
+    interventions: isAuthenticated ? interventions : [],
+    auditLogs: isAuthenticated ? auditLogs : [],
+    loading: isAuthenticated ? loading : false,
+    refreshing: isAuthenticated ? refreshing : false,
+    error: isAuthenticated ? error : null,
+    lastSyncedAt: isAuthenticated ? lastSyncedAt : null,
     refreshData,
   };
 }

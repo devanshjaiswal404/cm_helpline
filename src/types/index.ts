@@ -1,3 +1,13 @@
+export type UserRole = 'Department Officer' | 'PSMD Analyst';
+
+export interface UserProfile {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  role: UserRole;
+  created_at: string;
+}
+
 export interface Cluster {
   id: string;
   district: string;
@@ -47,6 +57,7 @@ export interface Intervention {
 export interface AuditLog {
   id: string;
   cluster_id: string | null;
+  actor_id: string | null;
   actor_role: string;
   action_type: string;
   details: string;

@@ -1,10 +1,19 @@
 -- MP CM Helpline 181 — Grievance Root-Cause Intelligence
--- Complete PostgreSQL + pgvector Schema, RPC, and Role Grants
+-- Complete PostgreSQL + pgvector Schema, Verified Auth Roles, RLS Policies, and RPC
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- 1. Root-Cause Clusters
+-- 1. Verified User Profiles (linked to Supabase Auth)
+CREATE TABLE IF NOT EXISTS public.user_profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email text,
+  full_name text,
+  role text NOT NULL CHECK (role IN ('Department Officer', 'PSMD Analyst')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 2. Root-Cause Clusters
 CREATE TABLE IF NOT EXISTS public.clusters (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   district text NOT NULL,
@@ -25,7 +34,7 @@ CREATE TABLE IF NOT EXISTS public.clusters (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 2. PII-Redacted Grievances with 768-dim Gemini Embeddings
+-- 3. PII-Redacted Grievances with 768-dim Gemini Embeddings
 CREATE TABLE IF NOT EXISTS public.grievances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   ticket_code text NOT NULL UNIQUE,
@@ -43,7 +52,7 @@ CREATE TABLE IF NOT EXISTS public.grievances (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 3. Departmental Preventive Interventions
+-- 4. Departmental Preventive Interventions
 CREATE TABLE IF NOT EXISTS public.interventions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   cluster_id uuid NOT NULL REFERENCES public.clusters(id) ON DELETE CASCADE,
@@ -54,10 +63,11 @@ CREATE TABLE IF NOT EXISTS public.interventions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 4. Immutable Governance Audit Logs
+-- 5. Immutable Governance Audit Logs
 CREATE TABLE IF NOT EXISTS public.audit_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   cluster_id uuid REFERENCES public.clusters(id) ON DELETE SET NULL,
+  actor_id uuid REFERENCES auth.users(id),
   actor_role text NOT NULL,
   action_type text NOT NULL,
   details text NOT NULL,
@@ -82,6 +92,19 @@ CREATE INDEX IF NOT EXISTS idx_interventions_cluster_id
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at
   ON public.audit_logs (created_at DESC);
+
+-- Server-Verified Role Helper
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT role
+  FROM public.user_profiles
+  WHERE id = (SELECT auth.uid());
+$$;
 
 -- Semantic Similarity Search RPC (768-dim cosine similarity)
 CREATE OR REPLACE FUNCTION public.match_grievances(
@@ -118,25 +141,146 @@ AS $$
   LIMIT match_count;
 $$;
 
--- Public Schema, Table, Sequence, and Function Privileges
+-- Enable Row Level Security on All Tables
+ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clusters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.grievances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.interventions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- Revoke Broad Privileges & Grant Least Privilege
+REVOKE ALL ON TABLE
+  public.user_profiles,
+  public.clusters,
+  public.grievances,
+  public.interventions,
+  public.audit_logs
+FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.current_user_role() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.match_grievances(vector, float, int) FROM PUBLIC, anon;
+
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
 GRANT ALL ON TABLE
+  public.user_profiles,
   public.clusters,
   public.grievances,
   public.interventions,
   public.audit_logs
 TO service_role;
 
+GRANT SELECT ON TABLE public.user_profiles TO authenticated;
+
 GRANT SELECT, INSERT, UPDATE ON TABLE
   public.clusters,
   public.grievances,
-  public.interventions,
-  public.audit_logs
-TO anon, authenticated;
+  public.interventions
+TO authenticated;
+
+GRANT SELECT, INSERT ON TABLE public.audit_logs TO authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public
-  TO anon, authenticated, service_role;
+  TO authenticated, service_role;
 
-GRANT EXECUTE ON FUNCTION public.match_grievances(vector(768), double precision, integer)
-  TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.current_user_role()
+  TO authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION public.match_grievances(vector, float, int)
+  TO authenticated, service_role;
+
+-- Row Level Security Policies
+DROP POLICY IF EXISTS "user_profiles_select_own" ON public.user_profiles;
+CREATE POLICY "user_profiles_select_own"
+  ON public.user_profiles
+  FOR SELECT
+  TO authenticated
+  USING ((SELECT auth.uid()) = id);
+
+-- clusters
+DROP POLICY IF EXISTS "clusters_select_verified" ON public.clusters;
+CREATE POLICY "clusters_select_verified"
+  ON public.clusters
+  FOR SELECT
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "clusters_insert_verified" ON public.clusters;
+CREATE POLICY "clusters_insert_verified"
+  ON public.clusters
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "clusters_update_verified" ON public.clusters;
+CREATE POLICY "clusters_update_verified"
+  ON public.clusters
+  FOR UPDATE
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'))
+  WITH CHECK ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+-- grievances
+DROP POLICY IF EXISTS "grievances_select_verified" ON public.grievances;
+CREATE POLICY "grievances_select_verified"
+  ON public.grievances
+  FOR SELECT
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "grievances_insert_verified" ON public.grievances;
+CREATE POLICY "grievances_insert_verified"
+  ON public.grievances
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "grievances_update_verified" ON public.grievances;
+CREATE POLICY "grievances_update_verified"
+  ON public.grievances
+  FOR UPDATE
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'))
+  WITH CHECK ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+-- interventions
+DROP POLICY IF EXISTS "interventions_select_verified" ON public.interventions;
+CREATE POLICY "interventions_select_verified"
+  ON public.interventions
+  FOR SELECT
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "interventions_insert_verified" ON public.interventions;
+CREATE POLICY "interventions_insert_verified"
+  ON public.interventions
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "interventions_update_verified" ON public.interventions;
+CREATE POLICY "interventions_update_verified"
+  ON public.interventions
+  FOR UPDATE
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'))
+  WITH CHECK ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+-- audit_logs (append-only for authenticated users; no UPDATE or DELETE policies)
+DROP POLICY IF EXISTS "audit_logs_select_verified" ON public.audit_logs;
+CREATE POLICY "audit_logs_select_verified"
+  ON public.audit_logs
+  FOR SELECT
+  TO authenticated
+  USING ((SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst'));
+
+DROP POLICY IF EXISTS "audit_logs_insert_verified" ON public.audit_logs;
+CREATE POLICY "audit_logs_insert_verified"
+  ON public.audit_logs
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    (SELECT public.current_user_role()) IN ('Department Officer', 'PSMD Analyst')
+    AND actor_role = (SELECT public.current_user_role())
+    AND (actor_id IS NULL OR actor_id = (SELECT auth.uid()))
+  );

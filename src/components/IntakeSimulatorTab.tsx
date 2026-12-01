@@ -24,6 +24,7 @@ import type { Cluster } from '../types';
 export interface IntakeSimulatorTabProps {
   clusters: Cluster[];
   actorRole: UserRole;
+  actorId: string;
   refreshData: () => Promise<void>;
   onOpenCluster?: (clusterId: string) => void;
 }
@@ -112,6 +113,7 @@ function StepBadge({ status }: { status: StepStatus }) {
 export function IntakeSimulatorTab({
   clusters,
   actorRole,
+  actorId,
   refreshData,
   onOpenCluster,
 }: IntakeSimulatorTabProps) {
@@ -231,6 +233,7 @@ export function IntakeSimulatorTab({
 
       const { error: auditError } = await supabase.from('audit_logs').insert({
         cluster_id: matchedClusterId,
+        actor_id: actorId,
         actor_role: actorRole,
         action_type: 'intake_simulated',
         details: `Simulated intake ${ticketCode} (${analysis.language}, ${analysis.department}): redacted ${redaction.redactedItems.length} PII token(s), matched ${matches.length} vector neighbor(s), linked to ${linkedCluster ? `${linkedCluster.district} — ${linkedCluster.block_ward}` : 'unassigned queue'}.`,

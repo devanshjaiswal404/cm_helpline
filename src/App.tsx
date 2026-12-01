@@ -1,25 +1,31 @@
 import { useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
   Activity,
   AlertTriangle,
   BarChart3,
   CheckCircle2,
   Layers,
+  LogOut,
   Map as MapIcon,
   Menu,
   Radio,
   RefreshCw,
   Shield,
   ShieldCheck,
+  UserCheck,
   X,
 } from 'lucide-react';
+import { AuthGate } from './components/AuthGate';
 import { IntakeSimulatorTab } from './components/IntakeSimulatorTab';
 import { OverviewTab } from './components/OverviewTab';
 import { PilotAuditTab } from './components/PilotAuditTab';
 import { WorkspaceTab } from './components/WorkspaceTab';
+import { useAuth } from './hooks/useAuth';
 import { useDashboardData } from './hooks/useDashboardData';
+import type { UserProfile, UserRole } from './types';
 
-export type UserRole = 'Department Officer' | 'PSMD Analyst';
+export type { UserRole };
 export type TabId = 'overview' | 'workspace' | 'simulator' | 'metrics';
 
 interface NavTabItem {
@@ -51,9 +57,18 @@ const NAV_TABS: NavTabItem[] = [
   },
 ];
 
-export function App() {
+interface AuthenticatedDashboardProps {
+  user: User;
+  profile: UserProfile;
+  onSignOut: () => Promise<void>;
+}
+
+function AuthenticatedDashboard({
+  user,
+  profile,
+  onSignOut,
+}: AuthenticatedDashboardProps) {
   const [activeTabId, setActiveTabId] = useState<TabId>('overview');
-  const [role, setRole] = useState<UserRole>('Department Officer');
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -67,7 +82,7 @@ export function App() {
     error,
     lastSyncedAt,
     refreshData,
-  } = useDashboardData();
+  } = useDashboardData(true);
 
   const activeTab =
     NAV_TABS.find((tab) => tab.id === activeTabId) ?? NAV_TABS[0];
@@ -82,6 +97,8 @@ export function App() {
     setActiveTabId('workspace');
     setMobileMenuOpen(false);
   };
+
+  const displayEmail = user.email ?? profile.email ?? 'Verified Account';
 
   return (
     <div className="flex min-h-screen bg-slate-100 text-slate-900">
@@ -216,7 +233,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => void refreshData()}
@@ -229,23 +246,24 @@ export function App() {
               <span>{refreshing ? 'Refreshing' : 'Refresh'}</span>
             </button>
 
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="role-switcher"
-                className="hidden text-xs font-medium text-slate-600 sm:inline"
-              >
-                Role:
-              </label>
-              <select
-                id="role-switcher"
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
-              >
-                <option value="Department Officer">Department Officer</option>
-                <option value="PSMD Analyst">PSMD Analyst</option>
-              </select>
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+              <span className="hidden font-medium text-slate-600 md:inline">
+                {displayEmail}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-200">
+                <UserCheck className="h-3 w-3" />
+                {profile.role}
+              </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </header>
 
@@ -288,7 +306,8 @@ export function App() {
               interventions={interventions}
               selectedClusterId={selectedClusterId}
               onSelectCluster={setSelectedClusterId}
-              actorRole={role}
+              actorRole={profile.role}
+              actorId={user.id}
               loading={loading}
               refreshData={refreshData}
             />
@@ -297,7 +316,8 @@ export function App() {
           {activeTabId === 'simulator' && (
             <IntakeSimulatorTab
               clusters={clusters}
-              actorRole={role}
+              actorRole={profile.role}
+              actorId={user.id}
               refreshData={refreshData}
               onOpenCluster={handleSelectCluster}
             />
@@ -326,6 +346,41 @@ export function App() {
         </footer>
       </div>
     </div>
+  );
+}
+
+export function App() {
+  const {
+    session,
+    user,
+    profile,
+    loading,
+    authError,
+    signIn,
+    signOut,
+    refreshProfile,
+  } = useAuth();
+
+  if (loading || !session || !user || !profile) {
+    return (
+      <AuthGate
+        user={user}
+        loading={loading}
+        authError={authError}
+        onSignIn={signIn}
+        onSignOut={signOut}
+        onRefreshProfile={refreshProfile}
+      />
+    );
+  }
+
+  return (
+    <AuthenticatedDashboard
+      key={user.id}
+      user={user}
+      profile={profile}
+      onSignOut={signOut}
+    />
   );
 }
 

@@ -26,6 +26,7 @@ export interface WorkspaceTabProps {
   selectedClusterId: string | null;
   onSelectCluster: (clusterId: string) => void;
   actorRole: UserRole;
+  actorId: string;
   loading: boolean;
   refreshData: () => Promise<void>;
 }
@@ -100,6 +101,7 @@ export function WorkspaceTab({
   selectedClusterId,
   onSelectCluster,
   actorRole,
+  actorId,
   loading,
   refreshData,
 }: WorkspaceTabProps) {
@@ -160,6 +162,7 @@ export function WorkspaceTab({
 
       const { error: auditError } = await supabase.from('audit_logs').insert({
         cluster_id: selectedCluster.id,
+        actor_id: actorId,
         actor_role: actorRole,
         action_type: `root_cause_${reviewStatus}`,
         details,
@@ -206,6 +209,7 @@ export function WorkspaceTab({
 
       const { error: auditError } = await supabase.from('audit_logs').insert({
         cluster_id: selectedCluster.id,
+        actor_id: actorId,
         actor_role: actorRole,
         action_type: 'intervention_status_updated',
         details: `Advanced intervention "${intervention.action_title}" from ${currentStatus} to ${nextStatus}.`,
@@ -270,6 +274,7 @@ export function WorkspaceTab({
 
       const { error: auditError } = await supabase.from('audit_logs').insert({
         cluster_id: selectedCluster.id,
+        actor_id: actorId,
         actor_role: actorRole,
         action_type: 'intervention_created',
         details: `Logged new PLANNED intervention "${actionTitle}" assigned to ${assignedDept}.${officerNotes ? ` Note: ${officerNotes}` : ''}`,
