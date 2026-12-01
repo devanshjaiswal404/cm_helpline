@@ -23,6 +23,7 @@ export interface Cluster {
   spike_pct: number;
   false_closure_flag: boolean;
   review_status: string;
+  is_demo?: boolean;
   lat: number;
   lon: number;
   created_at: string;
@@ -41,6 +42,8 @@ export interface Grievance {
   reopen_count: number;
   days_to_close: number | null;
   cluster_id: string | null;
+  embedding?: number[] | null;
+  is_demo?: boolean;
   created_at: string;
 }
 
@@ -51,6 +54,9 @@ export interface Intervention {
   assigned_dept: string;
   status: string;
   officer_notes: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  is_demo?: boolean;
   created_at: string;
 }
 

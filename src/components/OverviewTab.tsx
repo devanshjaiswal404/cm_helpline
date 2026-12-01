@@ -157,6 +157,9 @@ export function OverviewTab({
     const reopenedTickets = filteredGrievances.filter(
       (g) => g.reopen_count > 0 || g.status.toLowerCase() === 'reopened'
     ).length;
+    const unassignedTickets = filteredGrievances.filter(
+      (g) => g.cluster_id === null
+    ).length;
 
     const avgRepeatRate =
       filteredClusters.length > 0
@@ -179,6 +182,7 @@ export function OverviewTab({
     return {
       totalGrievances,
       reopenedTickets,
+      unassignedTickets,
       avgRepeatRate,
       activeClusters,
       forceClosureCount,
@@ -313,7 +317,7 @@ export function OverviewTab({
               {loading ? '—' : kpis.totalGrievances}
             </span>
             <span className="text-xs text-slate-500">
-              {kpis.reopenedTickets} reopened
+              {kpis.reopenedTickets} reopened • {kpis.unassignedTickets} unassigned
             </span>
           </div>
         </div>

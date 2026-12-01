@@ -2,22 +2,29 @@ import { useState, type FormEvent } from 'react';
 import {
   AlertOctagon,
   ArrowRight,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardList,
   Edit3,
   FileText,
+  Info,
   Languages,
   Layers,
+  Minus,
   Plus,
   Quote,
   ShieldAlert,
   Sparkles,
+  TrendingDown,
+  TrendingUp,
   XCircle,
 } from 'lucide-react';
 import type { UserRole } from '../App';
+import { computeInterventionImpact } from '../lib/interventionImpact';
 import { supabase } from '../lib/supabase';
 import type { Cluster, Grievance, Intervention } from '../types';
+import { UnassignedDiscoveryPanel } from './UnassignedDiscoveryPanel';
 
 export interface WorkspaceTabProps {
   clusters: Cluster[];
@@ -26,7 +33,6 @@ export interface WorkspaceTabProps {
   selectedClusterId: string | null;
   onSelectCluster: (clusterId: string) => void;
   actorRole: UserRole;
-  actorId: string;
   loading: boolean;
   refreshData: () => Promise<void>;
 }
@@ -94,6 +100,36 @@ function getRiskBadgeClass(riskScore: number, falseClosureFlag: boolean): string
   return 'bg-sky-100 text-sky-800 ring-sky-200';
 }
 
+function toDateInputValue(isoString: string | null | undefined): string {
+  if (!isoString) return '';
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(isoString);
+  if (match) return match[1];
+  const parsed = Date.parse(isoString);
+  return Number.isNaN(parsed)
+    ? ''
+    : new Date(parsed).toISOString().slice(0, 10);
+}
+
+function dateInputToIso(dateStr: string): string | null {
+  const trimmed = dateStr.trim();
+  if (!trimmed) return null;
+  const parsed = Date.parse(`${trimmed}T00:00:00Z`);
+  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
+function formatDisplayDate(isoString: string | null | undefined): string {
+  if (!isoString) return 'Not set';
+  const parsed = Date.parse(isoString);
+  return Number.isNaN(parsed) ? 'Not set' : new Date(parsed).toLocaleDateString();
+}
+
+interface InterventionEditDraft {
+  status: InterventionStatus;
+  startedDate: string;
+  completedDate: string;
+  rationale: string;
+}
+
 export function WorkspaceTab({
   clusters,
   grievances,
@@ -101,7 +137,6 @@ export function WorkspaceTab({
   selectedClusterId,
   onSelectCluster,
   actorRole,
-  actorId,
   loading,
   refreshData,
 }: WorkspaceTabProps) {
@@ -121,13 +156,25 @@ export function WorkspaceTab({
   const [newActionTitle, setNewActionTitle] = useState('');
   const [newAssignedDept, setNewAssignedDept] = useState('');
   const [newOfficerNotes, setNewOfficerNotes] = useState('');
+  const [newStatus, setNewStatus] = useState<InterventionStatus>('PLANNED');
+  const [newStartedDate, setNewStartedDate] = useState('');
+  const [newCompletedDate, setNewCompletedDate] = useState('');
   const [submittingIntervention, setSubmittingIntervention] = useState(false);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
+  const [editingInterventionId, setEditingInterventionId] = useState<string | null>(
+    null
+  );
+  const [editInterventionDraft, setEditInterventionDraft] =
+    useState<InterventionEditDraft | null>(null);
+  const [referenceNow, setReferenceNow] = useState<Date>(() => new Date());
 
   const [actionMessage, setActionMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  const unassignedGrievances = grievances.filter((g) => g.cluster_id === null);
+  const unassignedCount = unassignedGrievances.length;
 
   const linkedGrievances = selectedCluster
     ? grievances.filter((g) => g.cluster_id === selectedCluster.id)
@@ -139,44 +186,31 @@ export function WorkspaceTab({
 
   const handleReviewDecision = async (
     reviewStatus: 'accepted' | 'modified' | 'rejected',
-    actionLabel: string
+    _actionLabel: string
   ) => {
     if (!selectedCluster) return;
     setSubmittingReview(true);
     setActionMessage(null);
 
     try {
-      const { error: updateError } = await supabase
-        .from('clusters')
-        .update({ review_status: reviewStatus })
-        .eq('id', selectedCluster.id);
+      const { error: rpcError } = await supabase.rpc(
+        'review_cluster_with_audit',
+        {
+          p_cluster_id: selectedCluster.id,
+          p_review_status: reviewStatus,
+          p_rationale: feedbackNote.trim() || null,
+        }
+      );
 
-      if (updateError) {
-        throw new Error(`Cluster update failed: ${updateError.message}`);
-      }
-
-      const trimmedNote = feedbackNote.trim();
-      const details = trimmedNote
-        ? `${actionLabel} for "${selectedCluster.title}". Officer note: ${trimmedNote}`
-        : `${actionLabel} for "${selectedCluster.title}" (${selectedCluster.district} — ${selectedCluster.block_ward}).`;
-
-      const { error: auditError } = await supabase.from('audit_logs').insert({
-        cluster_id: selectedCluster.id,
-        actor_id: actorId,
-        actor_role: actorRole,
-        action_type: `root_cause_${reviewStatus}`,
-        details,
-      });
-
-      if (auditError) {
-        throw new Error(`Audit log write failed: ${auditError.message}`);
+      if (rpcError) {
+        throw new Error(`Cluster review RPC failed: ${rpcError.message}`);
       }
 
       setFeedbackNote('');
       await refreshData();
       setActionMessage({
         type: 'success',
-        text: `Updated review status to "${formatStatusLabel(reviewStatus)}" and logged to governance audit trail.`,
+        text: `Updated review status to "${formatStatusLabel(reviewStatus)}" and logged atomically to audit trail.`,
       });
     } catch (err) {
       setActionMessage({
@@ -197,32 +231,42 @@ export function WorkspaceTab({
     setAdvancingId(intervention.id);
     setActionMessage(null);
 
+    const nowIso = new Date().toISOString();
+    const nextStartedAt =
+      intervention.started_at ??
+      (nextStatus === 'IN_PROGRESS' || nextStatus === 'COMPLETED'
+        ? nowIso
+        : null);
+    const nextCompletedAt =
+      nextStatus === 'COMPLETED'
+        ? (intervention.completed_at ?? nowIso)
+        : (intervention.completed_at ?? null);
+
     try {
-      const { error: updateError } = await supabase
-        .from('interventions')
-        .update({ status: nextStatus })
-        .eq('id', intervention.id);
+      const { error: rpcError } = await supabase.rpc(
+        'save_intervention_with_audit',
+        {
+          p_intervention_id: intervention.id,
+          p_cluster_id: selectedCluster.id,
+          p_title: intervention.action_title,
+          p_description: intervention.officer_notes ?? '',
+          p_department: intervention.assigned_dept,
+          p_status: nextStatus,
+          p_rationale: null,
+          p_started_at: nextStartedAt,
+          p_completed_at: nextCompletedAt,
+        }
+      );
 
-      if (updateError) {
-        throw new Error(`Intervention update failed: ${updateError.message}`);
+      if (rpcError) {
+        throw new Error(`Intervention RPC failed: ${rpcError.message}`);
       }
 
-      const { error: auditError } = await supabase.from('audit_logs').insert({
-        cluster_id: selectedCluster.id,
-        actor_id: actorId,
-        actor_role: actorRole,
-        action_type: 'intervention_status_updated',
-        details: `Advanced intervention "${intervention.action_title}" from ${currentStatus} to ${nextStatus}.`,
-      });
-
-      if (auditError) {
-        throw new Error(`Audit log write failed: ${auditError.message}`);
-      }
-
+      setReferenceNow(new Date());
       await refreshData();
       setActionMessage({
         type: 'success',
-        text: `Intervention moved to ${nextStatus}.`,
+        text: `Intervention moved to ${nextStatus} and logged atomically.`,
       });
     } catch (err) {
       setActionMessage({
@@ -231,6 +275,52 @@ export function WorkspaceTab({
           err instanceof Error
             ? err.message
             : 'Failed to advance intervention status.',
+      });
+    } finally {
+      setAdvancingId(null);
+    }
+  };
+
+  const handleSaveInterventionDates = async (intervention: Intervention) => {
+    if (!selectedCluster || !editInterventionDraft) return;
+    setAdvancingId(intervention.id);
+    setActionMessage(null);
+
+    try {
+      const { error: rpcError } = await supabase.rpc(
+        'save_intervention_with_audit',
+        {
+          p_intervention_id: intervention.id,
+          p_cluster_id: selectedCluster.id,
+          p_title: intervention.action_title,
+          p_description: intervention.officer_notes ?? '',
+          p_department: intervention.assigned_dept,
+          p_status: editInterventionDraft.status,
+          p_rationale: editInterventionDraft.rationale.trim() || null,
+          p_started_at: dateInputToIso(editInterventionDraft.startedDate),
+          p_completed_at: dateInputToIso(editInterventionDraft.completedDate),
+        }
+      );
+
+      if (rpcError) {
+        throw new Error(`Intervention RPC failed: ${rpcError.message}`);
+      }
+
+      setEditingInterventionId(null);
+      setEditInterventionDraft(null);
+      setReferenceNow(new Date());
+      await refreshData();
+      setActionMessage({
+        type: 'success',
+        text: 'Intervention dates and status saved atomically.',
+      });
+    } catch (err) {
+      setActionMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Failed updating intervention dates.',
       });
     } finally {
       setAdvancingId(null);
@@ -258,39 +348,36 @@ export function WorkspaceTab({
     setActionMessage(null);
 
     try {
-      const { error: insertError } = await supabase
-        .from('interventions')
-        .insert({
-          cluster_id: selectedCluster.id,
-          action_title: actionTitle,
-          assigned_dept: assignedDept,
-          status: 'PLANNED',
-          officer_notes: officerNotes || null,
-        });
+      const { error: rpcError } = await supabase.rpc(
+        'save_intervention_with_audit',
+        {
+          p_intervention_id: null,
+          p_cluster_id: selectedCluster.id,
+          p_title: actionTitle,
+          p_description: officerNotes,
+          p_department: assignedDept,
+          p_status: newStatus,
+          p_rationale: null,
+          p_started_at: dateInputToIso(newStartedDate),
+          p_completed_at: dateInputToIso(newCompletedDate),
+        }
+      );
 
-      if (insertError) {
-        throw new Error(`Failed creating intervention: ${insertError.message}`);
-      }
-
-      const { error: auditError } = await supabase.from('audit_logs').insert({
-        cluster_id: selectedCluster.id,
-        actor_id: actorId,
-        actor_role: actorRole,
-        action_type: 'intervention_created',
-        details: `Logged new PLANNED intervention "${actionTitle}" assigned to ${assignedDept}.${officerNotes ? ` Note: ${officerNotes}` : ''}`,
-      });
-
-      if (auditError) {
-        throw new Error(`Audit log write failed: ${auditError.message}`);
+      if (rpcError) {
+        throw new Error(`Intervention RPC failed: ${rpcError.message}`);
       }
 
       setNewActionTitle('');
       setNewAssignedDept('');
       setNewOfficerNotes('');
+      setNewStatus('PLANNED');
+      setNewStartedDate('');
+      setNewCompletedDate('');
+      setReferenceNow(new Date());
       await refreshData();
       setActionMessage({
         type: 'success',
-        text: 'New preventive intervention logged and recorded in audit trail.',
+        text: 'New preventive intervention logged atomically in audit trail.',
       });
     } catch (err) {
       setActionMessage({
@@ -316,21 +403,35 @@ export function WorkspaceTab({
 
   if (sortedClusters.length === 0 || !selectedCluster) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-        <Layers className="mx-auto h-8 w-8 text-slate-400" />
-        <h3 className="mt-3 text-base font-semibold text-slate-900">
-          No Root-Cause Clusters Available
-        </h3>
-        <p className="mt-1 text-sm text-slate-500">
-          Seed or ingest grievance clusters into Supabase to inspect bilingual
-          root-cause intelligence and manage interventions.
-        </p>
+      <div className="space-y-6">
+        <UnassignedDiscoveryPanel
+          unassignedGrievances={unassignedGrievances}
+          refreshData={refreshData}
+          onClusterCreated={onSelectCluster}
+        />
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+          <Layers className="mx-auto h-8 w-8 text-slate-400" />
+          <h3 className="mt-3 text-base font-semibold text-slate-900">
+            No Root-Cause Clusters Available
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            Seed or discover root-cause clusters from unassigned grievances
+            above to inspect bilingual briefs and manage interventions.
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="space-y-6">
+      <UnassignedDiscoveryPanel
+        unassignedGrievances={unassignedGrievances}
+        refreshData={refreshData}
+        onClusterCreated={onSelectCluster}
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left Column: Scrollable Cluster List */}
       <aside className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-4">
         <div className="border-b border-slate-200 px-4 py-3.5">
@@ -344,6 +445,7 @@ export function WorkspaceTab({
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
             Sorted by risk score descending
+            {unassignedCount > 0 ? ` • ${unassignedCount} unassigned pending review` : ''}
           </p>
         </div>
 
@@ -688,55 +790,274 @@ export function WorkspaceTab({
               clusterInterventions.map((item) => {
                 const normalizedStatus = normalizeInterventionStatus(item.status);
                 const nextStatus = getNextInterventionStatus(normalizedStatus);
+                const isEditingItem = editingInterventionId === item.id;
+                const impact = computeInterventionImpact(
+                  item,
+                  linkedGrievances,
+                  referenceNow
+                );
 
                 return (
                   <div
                     key={item.id}
-                    className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4"
                   >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${getInterventionBadgeClass(
-                            normalizedStatus
-                          )}`}
-                        >
-                          {normalizedStatus}
-                        </span>
-                        <span className="text-xs font-medium text-slate-500">
-                          {item.assigned_dept}
-                        </span>
-                      </div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {item.action_title}
-                      </p>
-                      {item.officer_notes && (
-                        <p className="text-xs text-slate-600">
-                          Note: {item.officer_notes}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${getInterventionBadgeClass(
+                              normalizedStatus
+                            )}`}
+                          >
+                            {normalizedStatus}
+                          </span>
+                          <span className="text-xs font-medium text-slate-500">
+                            {item.assigned_dept}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900">
+                          {item.action_title}
                         </p>
-                      )}
+                        {item.officer_notes && (
+                          <p className="text-xs text-slate-600">
+                            Note: {item.officer_notes}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="h-3 w-3 text-slate-400" />
+                            Started:{' '}
+                            <strong className="text-slate-700">
+                              {formatDisplayDate(item.started_at)}
+                            </strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="h-3 w-3 text-slate-400" />
+                            Completed:{' '}
+                            <strong className="text-slate-700">
+                              {formatDisplayDate(item.completed_at)}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditingItem) {
+                              setEditingInterventionId(null);
+                              setEditInterventionDraft(null);
+                            } else {
+                              setEditingInterventionId(item.id);
+                              setEditInterventionDraft({
+                                status: normalizedStatus,
+                                startedDate: toDateInputValue(item.started_at),
+                                completedDate: toDateInputValue(
+                                  item.completed_at
+                                ),
+                                rationale: '',
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          <span>
+                            {isEditingItem ? 'Cancel' : 'Edit Dates'}
+                          </span>
+                        </button>
+
+                        {nextStatus ? (
+                          <button
+                            type="button"
+                            disabled={advancingId === item.id}
+                            onClick={() => void handleAdvanceIntervention(item)}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <span>
+                              {advancingId === item.id
+                                ? 'Updating...'
+                                : `Move to ${nextStatus}`}
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Completed
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    {nextStatus ? (
-                      <button
-                        type="button"
-                        disabled={advancingId === item.id}
-                        onClick={() => void handleAdvanceIntervention(item)}
-                        className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-indigo-200 bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
-                      >
-                        <span>
-                          {advancingId === item.id
-                            ? 'Updating...'
-                            : `Move to ${nextStatus}`}
-                        </span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    ) : (
-                      <span className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800 sm:self-center">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Completed
-                      </span>
+                    {/* Inline Date & Status Editor */}
+                    {isEditingItem && editInterventionDraft && (
+                      <div className="grid grid-cols-1 gap-3 rounded-lg border border-indigo-200 bg-white p-3.5 sm:grid-cols-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-700">
+                            Status
+                          </label>
+                          <select
+                            value={editInterventionDraft.status}
+                            onChange={(e) =>
+                              setEditInterventionDraft({
+                                ...editInterventionDraft,
+                                status: e.target.value as InterventionStatus,
+                              })
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          >
+                            <option value="PLANNED">PLANNED</option>
+                            <option value="IN_PROGRESS">IN_PROGRESS</option>
+                            <option value="COMPLETED">COMPLETED</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-700">
+                            Start Date
+                          </label>
+                          <input
+                            type="date"
+                            value={editInterventionDraft.startedDate}
+                            onChange={(e) =>
+                              setEditInterventionDraft({
+                                ...editInterventionDraft,
+                                startedDate: e.target.value,
+                              })
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-700">
+                            Completion Date
+                          </label>
+                          <input
+                            type="date"
+                            value={editInterventionDraft.completedDate}
+                            onChange={(e) =>
+                              setEditInterventionDraft({
+                                ...editInterventionDraft,
+                                completedDate: e.target.value,
+                              })
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-medium text-slate-700">
+                            Update Rationale (optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={editInterventionDraft.rationale}
+                            onChange={(e) =>
+                              setEditInterventionDraft({
+                                ...editInterventionDraft,
+                                rationale: e.target.value,
+                              })
+                            }
+                            placeholder="e.g., Backdated field commissioning date"
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="flex items-end justify-end">
+                          <button
+                            type="button"
+                            disabled={advancingId === item.id}
+                            onClick={() =>
+                              void handleSaveInterventionDates(item)
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Save Dates &amp; Status</span>
+                          </button>
+                        </div>
+                      </div>
                     )}
+
+                    {/* Observed Post-Intervention Trend (Before vs. After) */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold tracking-wide text-slate-700 uppercase">
+                          Observed Post-Intervention Trend (Before vs. After)
+                        </span>
+
+                        {impact.status === 'insufficient_data' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                            <Info className="h-3 w-3" />
+                            Insufficient data
+                          </span>
+                        ) : impact.trend === 'decreased' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                            <TrendingDown className="h-3 w-3" />
+                            Observed Decrease ({impact.deltaCount}
+                            {impact.percentChange !== null
+                              ? `, ${impact.percentChange.toFixed(1)}%`
+                              : ''}
+                            )
+                          </span>
+                        ) : impact.trend === 'increased' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-200">
+                            <TrendingUp className="h-3 w-3" />
+                            Observed Increase (+{impact.deltaCount}
+                            {impact.percentChange !== null
+                              ? `, +${impact.percentChange.toFixed(1)}%`
+                              : ''}
+                            )
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                            <Minus className="h-3 w-3" />
+                            Observed Stable (0, 0.0%)
+                          </span>
+                        )}
+                      </div>
+
+                      {impact.status === 'insufficient_data' ? (
+                        <p className="mt-2 text-xs text-slate-600">
+                          {impact.reason}
+                        </p>
+                      ) : (
+                        <div className="mt-2.5 space-y-2">
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                              <div className="text-[11px] font-medium text-slate-500">
+                                Before ({impact.windowDays} days)
+                              </div>
+                              <div className="mt-0.5 font-semibold text-slate-900">
+                                {impact.beforeCount} complaint
+                                {impact.beforeCount === 1 ? '' : 's'} (
+                                {impact.beforeDailyRate.toFixed(2)}/day)
+                              </div>
+                            </div>
+                            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                              <div className="text-[11px] font-medium text-slate-500">
+                                After ({impact.windowDays} days)
+                              </div>
+                              <div className="mt-0.5 font-semibold text-slate-900">
+                                {impact.afterCount} complaint
+                                {impact.afterCount === 1 ? '' : 's'} (
+                                {impact.afterDailyRate.toFixed(2)}/day)
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] italic text-slate-500">
+                            Observed change only (correlational) — compares
+                            equal pre/post grievance windows and does not prove
+                            causation without field verification.
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -803,6 +1124,69 @@ export function WorkspaceTab({
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
                 />
               </div>
+
+              <div>
+                <label
+                  htmlFor="new-intervention-status"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Initial Status
+                </label>
+                <select
+                  id="new-intervention-status"
+                  value={newStatus}
+                  onChange={(e) => {
+                    const next = e.target.value as InterventionStatus;
+                    setNewStatus(next);
+                    const today = new Date().toISOString().slice(0, 10);
+                    if (next === 'IN_PROGRESS' && !newStartedDate) {
+                      setNewStartedDate(today);
+                    } else if (next === 'COMPLETED') {
+                      if (!newStartedDate) setNewStartedDate(today);
+                      if (!newCompletedDate) setNewCompletedDate(today);
+                    }
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                >
+                  <option value="PLANNED">PLANNED</option>
+                  <option value="IN_PROGRESS">IN_PROGRESS</option>
+                  <option value="COMPLETED">COMPLETED</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="new-started-date"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Start Date (optional)
+                  </label>
+                  <input
+                    id="new-started-date"
+                    type="date"
+                    value={newStartedDate}
+                    onChange={(e) => setNewStartedDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="new-completed-date"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Completion Date (optional)
+                  </label>
+                  <input
+                    id="new-completed-date"
+                    type="date"
+                    value={newCompletedDate}
+                    onChange={(e) => setNewCompletedDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="mt-3 flex justify-end">
@@ -822,6 +1206,7 @@ export function WorkspaceTab({
           </form>
         </div>
       </section>
+      </div>
     </div>
   );
 }

@@ -307,7 +307,6 @@ function AuthenticatedDashboard({
               selectedClusterId={selectedClusterId}
               onSelectCluster={setSelectedClusterId}
               actorRole={profile.role}
-              actorId={user.id}
               loading={loading}
               refreshData={refreshData}
             />
@@ -316,8 +315,8 @@ function AuthenticatedDashboard({
           {activeTabId === 'simulator' && (
             <IntakeSimulatorTab
               clusters={clusters}
+              grievances={grievances}
               actorRole={profile.role}
-              actorId={user.id}
               refreshData={refreshData}
               onOpenCluster={handleSelectCluster}
             />
@@ -326,6 +325,7 @@ function AuthenticatedDashboard({
           {activeTabId === 'metrics' && (
             <PilotAuditTab
               clusters={clusters}
+              grievances={grievances}
               interventions={interventions}
               auditLogs={auditLogs}
               loading={loading}

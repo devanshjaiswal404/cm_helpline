@@ -1,9 +1,41 @@
+import { redactPII } from './privacy';
+
 export interface GrievanceAnalysis {
   language: string;
   department: string;
   category: string;
   summary_en: string;
   summary_hi: string;
+}
+
+export interface DiscoveryComplaintPayload {
+  ticket_id: string;
+  district: string;
+  department: string;
+  category: string;
+  redacted_text: string;
+  created_at: string;
+}
+
+export interface DiscoveryPatternPayload {
+  meanSimilarity: number;
+  recurringKeywords: string[];
+  dominantDistrict: string;
+  dominantDepartment: string;
+  dominantCategory: string;
+}
+
+export interface RootCauseHypothesis {
+  hypothesis_title_en: string;
+  hypothesis_title_hi: string;
+  root_cause_hypothesis_en: string;
+  root_cause_hypothesis_hi: string;
+  recommended_action_en: string;
+  recommended_action_hi: string;
+  confidence_level: 'Low' | 'Medium' | 'High';
+  confidence_score: number;
+  uncertainty_notes: string;
+  evidence_citations: string[];
 }
 
 interface GeminiEmbedResponse {
@@ -16,16 +48,20 @@ interface GeminiAnalyzeResponse {
   error?: string;
 }
 
+interface GeminiDiscoverResponse {
+  result?: RootCauseHypothesis;
+  error?: string;
+}
+
 async function postGeminiProxy<T extends { error?: string }>(
-  action: 'embed' | 'analyze',
-  text: string
+  payload: Record<string, unknown>
 ): Promise<T> {
   const response = await fetch('/api/gemini', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ action, text }),
+    body: JSON.stringify(payload),
   });
 
   let data: T | null = null;
@@ -48,11 +84,19 @@ async function postGeminiProxy<T extends { error?: string }>(
   return data;
 }
 
+function ensureRedacted(text: string): string {
+  return redactPII(text).redactedText;
+}
+
 /**
  * Generates a 768-dimensional embedding vector via the server-side /api/gemini endpoint.
  */
 export async function getEmbedding(text: string): Promise<number[]> {
-  const data = await postGeminiProxy<GeminiEmbedResponse>('embed', text);
+  const sanitizedText = ensureRedacted(text);
+  const data = await postGeminiProxy<GeminiEmbedResponse>({
+    action: 'embed',
+    text: sanitizedText,
+  });
 
   if (!Array.isArray(data.embedding) || data.embedding.length === 0) {
     throw new Error('Failed to generate embedding from Gemini API.');
@@ -68,14 +112,43 @@ export async function getEmbedding(text: string): Promise<number[]> {
 export async function analyzeIncomingGrievance(
   redactedText: string
 ): Promise<GrievanceAnalysis> {
-  const data = await postGeminiProxy<GeminiAnalyzeResponse>(
-    'analyze',
-    redactedText
-  );
+  const sanitizedText = ensureRedacted(redactedText);
+  const data = await postGeminiProxy<GeminiAnalyzeResponse>({
+    action: 'analyze',
+    text: sanitizedText,
+  });
 
   if (!data.result) {
     throw new Error(
       'Empty response received from Gemini during grievance analysis.'
+    );
+  }
+
+  return data.result;
+}
+
+/**
+ * Generates an explainable, unverified root-cause hypothesis from a coherent group
+ * of unassigned grievances via the server-side /api/gemini endpoint.
+ */
+export async function generateRootCauseHypothesis(payload: {
+  complaints: DiscoveryComplaintPayload[];
+  patterns: DiscoveryPatternPayload;
+}): Promise<RootCauseHypothesis> {
+  const sanitizedComplaints = payload.complaints.map((c) => ({
+    ...c,
+    redacted_text: ensureRedacted(c.redacted_text),
+  }));
+
+  const data = await postGeminiProxy<GeminiDiscoverResponse>({
+    action: 'discover_root_cause',
+    complaints: sanitizedComplaints,
+    patterns: payload.patterns,
+  });
+
+  if (!data.result) {
+    throw new Error(
+      'Empty response received from Gemini during root-cause discovery.'
     );
   }
 

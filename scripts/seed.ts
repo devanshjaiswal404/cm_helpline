@@ -1,36 +1,52 @@
+import { createHash } from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config } from 'dotenv';
 import { redactPII } from '../src/lib/privacy.ts';
 
 config({ path: '.env.local' });
 
-const rawSupabaseUrl = process.env.VITE_SUPABASE_URL;
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-let geminiApiKey = process.env.GEMINI_API_KEY;
-
-if (!geminiApiKey && process.env.VITE_GEMINI_API_KEY) {
-  console.warn(
-    '[Deprecation Warning] Falling back to VITE_GEMINI_API_KEY in scripts/seed.ts. Rename it to GEMINI_API_KEY in .env.local so the key stays server-only.'
-  );
-  geminiApiKey = process.env.VITE_GEMINI_API_KEY;
-}
-
-if (!rawSupabaseUrl || !supabaseServiceRoleKey || !geminiApiKey) {
-  throw new Error(
-    'Missing required environment variables in .env.local: VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and GEMINI_API_KEY must all be set.'
-  );
-}
-
-const supabaseUrl = new URL(rawSupabaseUrl).origin;
-
-const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-  auth: { persistSession: false },
-});
-
-const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function deterministicUuid(namespaceKey: string): string {
+  const hex = createHash('sha256')
+    .update(`mp181-seed:${namespaceKey}`)
+    .digest('hex');
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join('-');
+}
+
+function initClients(): { supabase: SupabaseClient; ai: GoogleGenAI } {
+  const rawSupabaseUrl = process.env.VITE_SUPABASE_URL;
+  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let geminiApiKey = process.env.GEMINI_API_KEY;
+
+  if (!geminiApiKey && process.env.VITE_GEMINI_API_KEY) {
+    console.warn(
+      '[Deprecation Warning] Falling back to VITE_GEMINI_API_KEY in scripts/seed.ts. Rename it to GEMINI_API_KEY in .env.local so the key stays server-only.'
+    );
+    geminiApiKey = process.env.VITE_GEMINI_API_KEY;
+  }
+
+  if (!rawSupabaseUrl || !supabaseServiceRoleKey || !geminiApiKey) {
+    throw new Error(
+      'Missing required environment variables in .env.local: VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and GEMINI_API_KEY must all be set.'
+    );
+  }
+
+  const supabaseUrl = new URL(rawSupabaseUrl).origin;
+  const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
+    auth: { persistSession: false },
+  });
+  const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+
+  return { supabase, ai };
+}
 
 interface SeedClusterInput {
   key: 'bhopal' | 'indore' | 'jabalpur' | 'ujjain';
@@ -655,7 +671,7 @@ const GRIEVANCE_TEMPLATES: Record<SeedClusterInput['key'], RawGrievanceTemplate[
   ],
 };
 
-async function generateEmbedding(text: string): Promise<number[]> {
+async function generateEmbedding(ai: GoogleGenAI, text: string): Promise<number[]> {
   const response = await ai.models.embedContent({
     model: 'gemini-embedding-2',
     contents: text,
@@ -673,17 +689,22 @@ async function generateEmbedding(text: string): Promise<number[]> {
   return values;
 }
 
-async function clearExistingData(): Promise<void> {
-  const tables = ['audit_logs', 'interventions', 'grievances', 'clusters'] as const;
-  for (const table of tables) {
-    const { error } = await supabase.from(table).delete().not('id', 'is', null);
+async function resetDemoDataOnly(supabase: SupabaseClient): Promise<void> {
+  // Foreign-key-safe order; strictly scoped to is_demo = true.
+  // Never deletes is_demo = false rows and never mutates append-only audit_logs.
+  const demoTables = ['interventions', 'grievances', 'clusters'] as const;
+  for (const table of demoTables) {
+    const { error } = await supabase.from(table).delete().eq('is_demo', true);
     if (error) {
-      throw new Error(`Failed clearing table "${table}": ${error.message}`);
+      throw new Error(`Failed clearing demo rows from "${table}": ${error.message}`);
     }
   }
 }
 
-async function countRows(table: string): Promise<number> {
+async function countRows(
+  supabase: SupabaseClient,
+  table: string
+): Promise<number> {
   const { count, error } = await supabase
     .from(table)
     .select('*', { count: 'exact', head: true });
@@ -694,27 +715,86 @@ async function countRows(table: string): Promise<number> {
 }
 
 async function main(): Promise<void> {
-  console.log('Clearing existing rows from audit_logs, interventions, grievances, clusters...');
-  await clearExistingData();
+  const isResetDemo = process.argv.includes('--reset-demo');
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    process.env.VERCEL_ENV === 'production';
 
-  console.log('Inserting 4 MP root-cause clusters...');
-  const clusterPayload = SEED_CLUSTERS.map(({ key: _key, ...rest }) => rest);
-  const { data: insertedClusters, error: clusterError } = await supabase
+  if (isProduction && isResetDemo) {
+    console.error(
+      '[Safeguard Blocked] Refusing to execute "--reset-demo" in production (NODE_ENV=production or VERCEL_ENV=production).'
+    );
+    process.exit(1);
+  }
+
+  if (isResetDemo && process.env.ALLOW_DEMO_RESET !== 'true') {
+    console.error(
+      '[Safeguard Blocked] "--reset-demo" requires BOTH the --reset-demo CLI flag AND ALLOW_DEMO_RESET=true.'
+    );
+    console.error(
+      'Why: Demo reset deletes is_demo = true rows from interventions, grievances, and clusters before re-seeding.'
+    );
+    console.error(
+      'PowerShell usage: $env:ALLOW_DEMO_RESET="true"; npm run seed:reset'
+    );
+    process.exit(1);
+  }
+
+  const { supabase, ai } = initClients();
+
+  if (isResetDemo) {
+    console.log(
+      'Resetting demo rows only (is_demo = true) in interventions, grievances, clusters; preserving non-demo rows and audit_logs...'
+    );
+    await resetDemoDataOnly(supabase);
+  } else {
+    console.log(
+      'Running safe idempotent demo upsert (0 rows will be deleted)...'
+    );
+  }
+
+  // Reuse existing demo cluster IDs if pre-deterministic demo clusters exist
+  const { data: existingDemoClusters, error: existingClusterErr } = await supabase
     .from('clusters')
-    .insert(clusterPayload)
+    .select('id, title')
+    .eq('is_demo', true);
+
+  if (existingClusterErr) {
+    throw new Error(
+      `Failed checking existing demo clusters (ensure migration 005_demo_data_flag.sql is applied): ${existingClusterErr.message}`
+    );
+  }
+
+  const existingIdByTitle = new Map<string, string>();
+  for (const row of existingDemoClusters ?? []) {
+    existingIdByTitle.set(row.title as string, row.id as string);
+  }
+
+  console.log('Upserting 4 MP demo root-cause clusters (is_demo = true)...');
+  const clusterPayload = SEED_CLUSTERS.map(({ key, ...rest }) => ({
+    id: existingIdByTitle.get(rest.title) ?? deterministicUuid(`cluster:${key}`),
+    is_demo: true,
+    ...rest,
+  }));
+
+  const { data: upsertedClusters, error: clusterError } = await supabase
+    .from('clusters')
+    .upsert(clusterPayload, { onConflict: 'id' })
     .select('id, district, block_ward');
 
-  if (clusterError || !insertedClusters || insertedClusters.length !== SEED_CLUSTERS.length) {
-    throw new Error(`Failed inserting clusters: ${clusterError?.message ?? 'Unknown error'}`);
+  if (
+    clusterError ||
+    !upsertedClusters ||
+    upsertedClusters.length !== SEED_CLUSTERS.length
+  ) {
+    throw new Error(
+      `Failed upserting clusters: ${clusterError?.message ?? 'Unknown error'}`
+    );
   }
 
   const clusterIdByKey = new Map<SeedClusterInput['key'], string>();
   SEED_CLUSTERS.forEach((seedCluster, idx) => {
-    const row = insertedClusters[idx];
-    if (!row) {
-      throw new Error(`Missing inserted cluster row at index ${idx}`);
-    }
-    clusterIdByKey.set(seedCluster.key, row.id);
+    clusterIdByKey.set(seedCluster.key, clusterPayload[idx].id);
   });
 
   const now = Date.now();
@@ -725,7 +805,9 @@ async function main(): Promise<void> {
     ujjain: 'UJN',
   };
 
-  console.log('Redacting PII and generating 768-dim embeddings for 48 grievances...');
+  console.log(
+    'Redacting PII and generating 768-dim embeddings for 48 demo grievances...'
+  );
   const grievanceRows: Array<Record<string, unknown>> = [];
 
   for (const cluster of SEED_CLUSTERS) {
@@ -735,14 +817,16 @@ async function main(): Promise<void> {
     for (let i = 0; i < templates.length; i++) {
       const tpl = templates[i];
       const { redactedText } = redactPII(tpl.rawText);
-      const embedding = await generateEmbedding(redactedText);
+      const embedding = await generateEmbedding(ai, redactedText);
       const ticketNumber = String(i + 1).padStart(3, '0');
+      const ticketCode = `CM181-2026-${deptShortCode[cluster.key]}-${ticketNumber}`;
       const createdAt = new Date(
         now - tpl.daysAgo * 24 * 60 * 60 * 1000 - (i % 5) * 3600 * 1000
       ).toISOString();
 
       grievanceRows.push({
-        ticket_code: `CM181-2026-${deptShortCode[cluster.key]}-${ticketNumber}`,
+        id: deterministicUuid(`grievance:${ticketCode}`),
+        ticket_code: ticketCode,
         redacted_text: redactedText,
         language: tpl.language,
         district: cluster.district,
@@ -754,6 +838,7 @@ async function main(): Promise<void> {
         days_to_close: tpl.days_to_close,
         cluster_id: clusterId,
         embedding,
+        is_demo: true,
         created_at: createdAt,
       });
 
@@ -761,71 +846,152 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log(`Inserting ${grievanceRows.length} grievances into Supabase...`);
-  const { error: grievanceError } = await supabase.from('grievances').insert(grievanceRows);
+  console.log(`Upserting ${grievanceRows.length} demo grievances into Supabase...`);
+  const { error: grievanceError } = await supabase
+    .from('grievances')
+    .upsert(grievanceRows, { onConflict: 'ticket_code' });
   if (grievanceError) {
-    throw new Error(`Failed inserting grievances: ${grievanceError.message}`);
+    throw new Error(`Failed upserting grievances: ${grievanceError.message}`);
   }
 
   const bhopalId = clusterIdByKey.get('bhopal')!;
   const indoreId = clusterIdByKey.get('indore')!;
   const jabalpurId = clusterIdByKey.get('jabalpur')!;
 
-  console.log('Inserting 2 starter interventions...');
-  const { error: interventionError } = await supabase.from('interventions').insert([
+  const { data: existingDemoInterventions } = await supabase
+    .from('interventions')
+    .select('id, action_title')
+    .eq('is_demo', true);
+
+  const existingIntIdByTitle = new Map<string, string>();
+  for (const row of existingDemoInterventions ?? []) {
+    existingIntIdByTitle.set(row.action_title as string, row.id as string);
+  }
+
+  const bhopalActionTitle =
+    'Replace Kolar Sector-B Booster Feeder Valve & Flush Ward 80 Mains';
+  const indoreActionTitle =
+    'Rebalance Vijay Nagar Zone 7 Feeder-4 Evening Commercial Load';
+
+  const interventionPayload = [
     {
+      id:
+        existingIntIdByTitle.get(bhopalActionTitle) ??
+        deterministicUuid('intervention:bhopal-valve'),
       cluster_id: bhopalId,
-      action_title: 'Replace Kolar Sector-B Booster Feeder Valve & Flush Ward 80 Mains',
+      action_title: bhopalActionTitle,
       assigned_dept: 'PHE / Water Supply',
       status: 'in_progress',
       officer_notes:
         'Procurement order issued for 200mm NRV booster valve; field scouring team scheduled for 05:00 AM shutdown window.',
+      started_at: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString(),
+      completed_at: null,
+      is_demo: true,
     },
     {
+      id:
+        existingIntIdByTitle.get(indoreActionTitle) ??
+        deterministicUuid('intervention:indore-feeder'),
       cluster_id: indoreId,
-      action_title: 'Rebalance Vijay Nagar Zone 7 Feeder-4 Evening Commercial Load',
+      action_title: indoreActionTitle,
       assigned_dept: 'Energy / DISCOM',
       status: 'planned',
       officer_notes:
         'Substation log confirms evening peak current breach on T-74; phase transfer to Feeder-6 approved by Superintending Engineer.',
+      started_at: null,
+      completed_at: null,
+      is_demo: true,
     },
-  ]);
+  ];
+
+  console.log('Upserting 2 starter demo interventions (is_demo = true)...');
+  const { error: interventionError } = await supabase
+    .from('interventions')
+    .upsert(interventionPayload, { onConflict: 'id' });
 
   if (interventionError) {
-    throw new Error(`Failed inserting interventions: ${interventionError.message}`);
+    throw new Error(
+      `Failed upserting interventions: ${interventionError.message}`
+    );
   }
 
-  console.log('Inserting 2 starter audit_logs...');
-  const { error: auditError } = await supabase.from('audit_logs').insert([
-    {
-      cluster_id: bhopalId,
-      actor_role: 'State Review Officer',
-      action_type: 'cluster_escalated',
+  if (isResetDemo) {
+    console.log('Recording demo_environment_reset event in append-only audit_logs...');
+    const { error: resetAuditError } = await supabase.from('audit_logs').insert({
+      cluster_id: null,
+      actor_role: 'System Seed',
+      action_type: 'demo_environment_reset',
       details:
-        'Escalated Kolar Road Ward 80 water contamination surge (240% 7-day spike, risk score 92) to PHE Bhopal Chief Engineer.',
-    },
-    {
-      cluster_id: jabalpurId,
-      actor_role: 'QA Audit Lead',
-      action_type: 'false_closure_flagged',
-      details:
-        'Flagged Civil Lines Ration PoS cluster for systemic <2-day premature closures (74.0% reopen rate) without citizen IVR confirmation.',
-    },
-  ]);
+        'Reset demo dataset (is_demo = true): 4 clusters, 48 grievances, and 2 interventions restored; non-demo operational rows and append-only audit_logs preserved.',
+    });
+    if (resetAuditError) {
+      throw new Error(
+        `Failed logging demo_environment_reset: ${resetAuditError.message}`
+      );
+    }
+  } else {
+    const { data: existingStarterLogs } = await supabase
+      .from('audit_logs')
+      .select('action_type')
+      .in('action_type', ['cluster_escalated', 'false_closure_flagged']);
 
-  if (auditError) {
-    throw new Error(`Failed inserting audit_logs: ${auditError.message}`);
+    const presentActions = new Set(
+      (existingStarterLogs ?? []).map((r) => r.action_type as string)
+    );
+    const starterAuditRows: Array<Record<string, unknown>> = [];
+
+    if (!presentActions.has('cluster_escalated')) {
+      starterAuditRows.push({
+        cluster_id: bhopalId,
+        actor_role: 'State Review Officer',
+        action_type: 'cluster_escalated',
+        details:
+          'Escalated Kolar Road Ward 80 water contamination surge (240% 7-day spike, risk score 92) to PHE Bhopal Chief Engineer.',
+      });
+    }
+    if (!presentActions.has('false_closure_flagged')) {
+      starterAuditRows.push({
+        cluster_id: jabalpurId,
+        actor_role: 'QA Audit Lead',
+        action_type: 'false_closure_flagged',
+        details:
+          'Flagged Civil Lines Ration PoS cluster for systemic <2-day premature closures (74.0% reopen rate) without citizen IVR confirmation.',
+      });
+    }
+
+    if (starterAuditRows.length > 0) {
+      console.log(
+        `Appending ${starterAuditRows.length} missing starter audit_logs...`
+      );
+      const { error: auditError } = await supabase
+        .from('audit_logs')
+        .insert(starterAuditRows);
+      if (auditError) {
+        throw new Error(`Failed inserting audit_logs: ${auditError.message}`);
+      }
+    }
   }
 
   const [clustersCount, grievancesCount, interventionsCount, auditLogsCount] =
     await Promise.all([
-      countRows('clusters'),
-      countRows('grievances'),
-      countRows('interventions'),
-      countRows('audit_logs'),
+      countRows(supabase, 'clusters'),
+      countRows(supabase, 'grievances'),
+      countRows(supabase, 'interventions'),
+      countRows(supabase, 'audit_logs'),
     ]);
 
-  console.log('\nSeed completed successfully. Final row counts:');
+  console.log('\nSeed completed successfully.');
+  console.log(
+    `Upserted demo records: ${clusterPayload.length} clusters, ${grievanceRows.length} grievances, ${interventionPayload.length} interventions.`
+  );
+  if (!isResetDemo) {
+    console.log('Deleted rows: 0 (non-destructive idempotent mode).');
+  } else {
+    console.log(
+      'Reset scope: ONLY is_demo = true rows reset; is_demo = false rows and append-only audit_logs preserved.'
+    );
+  }
+  console.log('Total table row counts:');
   console.log(`- clusters:      ${clustersCount}`);
   console.log(`- grievances:    ${grievancesCount}`);
   console.log(`- interventions: ${interventionsCount}`);

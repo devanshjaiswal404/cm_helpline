@@ -24,7 +24,7 @@ CM Helpline 181 processes high-volume citizen grievances across districts in **D
 | **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4 |
 | **Maps & Charts** | Leaflet (`react-leaflet`), OpenStreetMap tiles, Recharts, Lucide Icons |
 | **Database & Vector Search** | Supabase (PostgreSQL + `pgvector` HNSW cosine similarity via `match_grievances`) |
-| **AI & Embeddings** | Google GenAI SDK (`gemini-2.5-flash` structured JSON triage, `gemini-embedding-2` at 768 dims) |
+| **AI & Embeddings** | Google GenAI SDK (`gemini-3.5-flash-lite` structured JSON triage via `/api/gemini`, `gemini-embedding-2` at 768 dims) |
 
 ---
 
@@ -41,7 +41,7 @@ CM Helpline 181 processes high-volume citizen grievances across districts in **D
 > **Important:** Editing `.sql` files in Git does **not** automatically update your live Supabase database. You must apply SQL migrations manually in the Supabase SQL Editor.
 
 1. Open your Supabase project's **SQL Editor**.
-2. For a fresh database, execute [`supabase/schema.sql`](./supabase/schema.sql). For an existing database that already has the base tables, execute [`supabase/migrations/002_rls_and_roles.sql`](./supabase/migrations/002_rls_and_roles.sql) to enable Row Level Security, least-privilege grants, and `public.user_profiles`.
+2. For a fresh database, execute [`supabase/schema.sql`](./supabase/schema.sql). For an existing database that already has the base tables, execute [`supabase/migrations/002_rls_and_roles.sql`](./supabase/migrations/002_rls_and_roles.sql), [`supabase/migrations/003_atomic_audit_rpcs.sql`](./supabase/migrations/003_atomic_audit_rpcs.sql), [`supabase/migrations/004_intervention_dates.sql`](./supabase/migrations/004_intervention_dates.sql), and [`supabase/migrations/005_demo_data_flag.sql`](./supabase/migrations/005_demo_data_flag.sql) in order to enable Row Level Security, least-privilege grants, `public.user_profiles`, the append-only `audit_logs` trigger, atomic audit RPCs, intervention impact date tracking, and `is_demo` isolation.
 3. Create test accounts in **Supabase Dashboard → Authentication → Users → Add User**:
    - Create one user for `Department Officer` (e.g. `officer@mp181.gov.in`)
    - Create one user for `PSMD Analyst` (e.g. `analyst@mp181.gov.in`)
@@ -58,12 +58,23 @@ Required variables (see [`.env.example`](./.env.example)):
 - `GEMINI_API_KEY` *(server-only secret used by `/api/gemini` and `scripts/seed.ts`)*
 - `SUPABASE_SERVICE_ROLE_KEY` *(server-only secret used by `scripts/seed.ts`)*
 
-### 3. Install Dependencies & Seed Data
+### 3. Install Dependencies & Safe Demo Seeding
 ```bash
 npm install
-npx tsx scripts/seed.ts
+npm run seed
 ```
-The seed script populates 4 MP root-cause clusters (Bhopal, Indore, Jabalpur, Ujjain), 48 PII-redacted synthetic grievances with 768-dim Gemini embeddings, 2 starter interventions, and 2 audit logs.
+The default `npm run seed` command performs a **non-destructive idempotent upsert** of 4 MP root-cause clusters (`is_demo = true`), 48 PII-redacted synthetic grievances with 768-dim Gemini embeddings, and 2 starter interventions—deleting **zero** rows.
+
+#### Safe Demo Seeding & Reset Guide
+> **Reminder:** Apply [`supabase/migrations/005_demo_data_flag.sql`](./supabase/migrations/005_demo_data_flag.sql) in the Supabase SQL Editor before running the updated seed script.
+
+- **Data Isolation (`is_demo = true`):** All seeded sample records in `clusters`, `grievances`, and `interventions` are tagged with `is_demo = true`, while live-submitted operational grievances and officer-created clusters default to `is_demo = false`.
+- **Safe Default Re-Seeding (`npm run seed`):** Uses deterministic UUIDs and `upsert` so re-running refreshes demo records without duplicating rows or deleting any operational records.
+- **Explicit Demo-Only Reset (Dual Safeguard):** Destructive demo resets refuse to run in production (`NODE_ENV=production` / `VERCEL_ENV=production`) and require **both** `--reset-demo` and `ALLOW_DEMO_RESET=true`. In PowerShell:
+  ```powershell
+  $env:ALLOW_DEMO_RESET="true"; npm run seed:reset
+  ```
+  This deletes **only** `is_demo = true` rows from `interventions`, `grievances`, and `clusters`, preserves all `is_demo = false` operational records and append-only `audit_logs`, restores the demo dataset, and appends a `demo_environment_reset` audit entry.
 
 ### 4. Run & Build
 ```bash
