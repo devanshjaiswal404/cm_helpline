@@ -47,10 +47,10 @@ Copy `.env.example` to `.env.local` and fill in your credentials:
 cp .env.example .env.local
 ```
 Required variables (see [`.env.example`](./.env.example)):
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` *(used only by `scripts/seed.ts`)*
-- `VITE_GEMINI_API_KEY`
+- `VITE_SUPABASE_URL` *(client-safe public URL)*
+- `VITE_SUPABASE_ANON_KEY` *(client-safe anon/publishable key)*
+- `GEMINI_API_KEY` *(server-only secret used by `/api/gemini` and `scripts/seed.ts`)*
+- `SUPABASE_SERVICE_ROLE_KEY` *(server-only secret used by `scripts/seed.ts`)*
 
 ### 3. Install Dependencies & Seed Data
 ```bash

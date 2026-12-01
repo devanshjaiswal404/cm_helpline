@@ -1,5 +1,3 @@
-import { GoogleGenAI, Type } from '@google/genai';
-
 export interface GrievanceAnalysis {
   language: string;
   department: string;
@@ -8,85 +6,78 @@ export interface GrievanceAnalysis {
   summary_hi: string;
 }
 
-let cachedClient: GoogleGenAI | null = null;
+interface GeminiEmbedResponse {
+  embedding?: number[];
+  error?: string;
+}
 
-function getGenAIClient(): GoogleGenAI {
-  if (cachedClient) {
-    return cachedClient;
+interface GeminiAnalyzeResponse {
+  result?: GrievanceAnalysis;
+  error?: string;
+}
+
+async function postGeminiProxy<T extends { error?: string }>(
+  action: 'embed' | 'analyze',
+  text: string
+): Promise<T> {
+  const response = await fetch('/api/gemini', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ action, text }),
+  });
+
+  let data: T | null = null;
+  try {
+    data = (await response.json()) as T;
+  } catch {
+    data = null;
   }
 
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-  if (!apiKey) {
+  if (!response.ok) {
     throw new Error(
-      'Missing Gemini environment variable: VITE_GEMINI_API_KEY must be set.'
+      data?.error ?? `Gemini proxy request failed with status ${response.status}.`
     );
   }
 
-  cachedClient = new GoogleGenAI({ apiKey });
-  return cachedClient;
+  if (!data) {
+    throw new Error('Invalid response received from Gemini proxy.');
+  }
+
+  return data;
 }
 
 /**
- * Generates a 768-dimensional embedding vector using gemini-embedding-2.
+ * Generates a 768-dimensional embedding vector via the server-side /api/gemini endpoint.
  */
 export async function getEmbedding(text: string): Promise<number[]> {
-  const ai = getGenAIClient();
-  const response = await ai.models.embedContent({
-    model: 'gemini-embedding-2',
-    contents: text,
-    config: {
-      outputDimensionality: 768,
-    },
-  });
+  const data = await postGeminiProxy<GeminiEmbedResponse>('embed', text);
 
-  const values = response.embeddings?.[0]?.values;
-  if (!values || values.length === 0) {
+  if (!Array.isArray(data.embedding) || data.embedding.length === 0) {
     throw new Error('Failed to generate embedding from Gemini API.');
   }
 
-  return values;
+  return data.embedding;
 }
 
 /**
  * Classifies and summarizes a PII-redacted MP CM Helpline 181 grievance
- * using gemini-2.5-flash and returns structured bilingual JSON.
+ * via the server-side /api/gemini endpoint and returns structured bilingual JSON.
  */
 export async function analyzeIncomingGrievance(
   redactedText: string
 ): Promise<GrievanceAnalysis> {
-  const ai = getGenAIClient();
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: `Analyze the following redacted MP CM Helpline 181 citizen grievance and extract structured metadata.
-Return JSON with:
-- language: detected primary language (e.g., "Hindi", "English", "Hinglish")
-- department: most relevant Madhya Pradesh government department
-- category: concise grievance category
-- summary_en: clear 1-2 sentence English summary without any PII
-- summary_hi: clear 1-2 sentence Hindi (Devanagari) summary without any PII
+  const data = await postGeminiProxy<GeminiAnalyzeResponse>(
+    'analyze',
+    redactedText
+  );
 
-Grievance text:
-${redactedText}`,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          language: { type: Type.STRING },
-          department: { type: Type.STRING },
-          category: { type: Type.STRING },
-          summary_en: { type: Type.STRING },
-          summary_hi: { type: Type.STRING },
-        },
-        required: ['language', 'department', 'category', 'summary_en', 'summary_hi'],
-      },
-    },
-  });
-
-  const raw = response.text;
-  if (!raw) {
-    throw new Error('Empty response received from Gemini during grievance analysis.');
+  if (!data.result) {
+    throw new Error(
+      'Empty response received from Gemini during grievance analysis.'
+    );
   }
 
-  return JSON.parse(raw) as GrievanceAnalysis;
+  return data.result;
 }

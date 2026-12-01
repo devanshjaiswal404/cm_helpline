@@ -7,11 +7,18 @@ config({ path: '.env.local' });
 
 const rawSupabaseUrl = process.env.VITE_SUPABASE_URL;
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const geminiApiKey = process.env.VITE_GEMINI_API_KEY;
+let geminiApiKey = process.env.GEMINI_API_KEY;
+
+if (!geminiApiKey && process.env.VITE_GEMINI_API_KEY) {
+  console.warn(
+    '[Deprecation Warning] Falling back to VITE_GEMINI_API_KEY in scripts/seed.ts. Rename it to GEMINI_API_KEY in .env.local so the key stays server-only.'
+  );
+  geminiApiKey = process.env.VITE_GEMINI_API_KEY;
+}
 
 if (!rawSupabaseUrl || !supabaseServiceRoleKey || !geminiApiKey) {
   throw new Error(
-    'Missing required environment variables in .env.local: VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and VITE_GEMINI_API_KEY must all be set.'
+    'Missing required environment variables in .env.local: VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and GEMINI_API_KEY must all be set.'
   );
 }
 
