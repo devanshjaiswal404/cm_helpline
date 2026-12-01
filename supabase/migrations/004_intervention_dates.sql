@@ -113,7 +113,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-    VALUES (p_cluster_id, v_actor_id, v_actor_role, 'intervention_created', v_details);
+    VALUES (p_cluster_id, v_actor_id, v_actor_role, 'intervention_created', to_jsonb(v_details));
   ELSE
     SELECT cluster_id, action_title, status, started_at, completed_at
     INTO v_existing_cluster_id, v_existing_title, v_prev_status, v_existing_started_at, v_existing_completed_at
@@ -161,7 +161,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-    VALUES (v_existing_cluster_id, v_actor_id, v_actor_role, 'intervention_updated', v_details);
+    VALUES (v_existing_cluster_id, v_actor_id, v_actor_role, 'intervention_updated', to_jsonb(v_details));
   END IF;
 
   RETURN v_saved_id;

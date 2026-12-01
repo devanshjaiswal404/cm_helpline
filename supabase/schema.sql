@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   actor_id uuid REFERENCES auth.users(id),
   actor_role text NOT NULL,
   action_type text NOT NULL,
-  details text NOT NULL,
+  details jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -371,7 +371,7 @@ BEGIN
   END;
 
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-  VALUES (p_cluster_id, v_actor_id, v_actor_role, 'root_cause_' || p_review_status, v_details);
+  VALUES (p_cluster_id, v_actor_id, v_actor_role, 'root_cause_' || p_review_status, to_jsonb(v_details));
 
   RETURN p_cluster_id;
 END;
@@ -463,7 +463,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-    VALUES (p_cluster_id, v_actor_id, v_actor_role, 'intervention_created', v_details);
+    VALUES (p_cluster_id, v_actor_id, v_actor_role, 'intervention_created', to_jsonb(v_details));
   ELSE
     SELECT cluster_id, action_title, status, started_at, completed_at
     INTO v_existing_cluster_id, v_existing_title, v_prev_status, v_existing_started_at, v_existing_completed_at
@@ -508,7 +508,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-    VALUES (v_existing_cluster_id, v_actor_id, v_actor_role, 'intervention_updated', v_details);
+    VALUES (v_existing_cluster_id, v_actor_id, v_actor_role, 'intervention_updated', to_jsonb(v_details));
   END IF;
 
   RETURN v_saved_id;
@@ -612,7 +612,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-  VALUES (v_new_cluster_id, v_actor_id, v_actor_role, v_action_type, v_details);
+  VALUES (v_new_cluster_id, v_actor_id, v_actor_role, v_action_type, to_jsonb(v_details));
 
   RETURN v_new_cluster_id;
 END;
@@ -655,11 +655,13 @@ BEGIN
     v_actor_id,
     v_actor_role,
     'discovery_hypothesis_rejected',
-    format(
-      'Rejected AI root-cause hypothesis "%s" for unassigned tickets [%s]. Reason: %s. Grievances remain unassigned.',
-      btrim(p_hypothesis_title),
-      COALESCE(v_ticket_codes, 'none'),
-      v_reason
+    to_jsonb(
+      format(
+        'Rejected AI root-cause hypothesis "%s" for unassigned tickets [%s]. Reason: %s. Grievances remain unassigned.',
+        btrim(p_hypothesis_title),
+        COALESCE(v_ticket_codes, 'none'),
+        v_reason
+      )
     )
   )
   RETURNING id INTO v_audit_id;
@@ -757,7 +759,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-  VALUES (p_cluster_id, v_actor_id, v_actor_role, v_action_type, v_details);
+  VALUES (p_cluster_id, v_actor_id, v_actor_role, v_action_type, to_jsonb(v_details));
 
   RETURN v_new_grievance_id;
 END;
