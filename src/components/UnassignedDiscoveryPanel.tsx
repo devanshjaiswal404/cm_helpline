@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -21,7 +21,6 @@ import {
   discoverUnassignedCandidateGroups,
   DISCOVERY_SIMILARITY_THRESHOLD,
   DISCOVERY_SUFFICIENCY_MIN_SIMILARITY,
-  parseEmbeddingVector,
   type DiscoveryAnalysisResult,
   type DiscoveryGroup,
 } from '../lib/discovery';
@@ -31,7 +30,12 @@ import {
   type RootCauseHypothesis,
 } from '../lib/gemini';
 import { redactPII } from '../lib/privacy';
-import { supabase } from '../lib/supabase';
+import {
+  acceptDiscoveryHypothesisWithAudit,
+  fetchUnassignedGrievanceEmbeddings,
+  intakeGrievanceWithAudit,
+  rejectDiscoveryHypothesisWithAudit,
+} from '../services/grievanceService';
 import type { Grievance } from '../types';
 
 export interface UnassignedDiscoveryPanelProps {
@@ -183,7 +187,7 @@ export function UnassignedDiscoveryPanel({
     setExpandedGroupIds((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
-  const handleLoadDemoSamples = async () => {
+  const handleLoadDemoSamples = useCallback(async () => {
     setLoadingSamples(true);
     setBannerMessage(null);
 
@@ -200,34 +204,25 @@ export function UnassignedDiscoveryPanel({
           Date.now() - (2 - i) * 6 * 60 * 60 * 1000
         ).toISOString();
 
-        const { error: rpcError } = await supabase.rpc(
-          'intake_grievance_with_audit',
-          {
-            p_ticket_code: ticketCode,
-            p_redacted_text: redactedText,
-            p_language: sample.language,
-            p_district: sample.district,
-            p_block_ward: sample.block_ward,
-            p_department: sample.department,
-            p_category: sample.category,
-            p_status: 'Open',
-            p_reopen_count: i === 0 ? 1 : 0,
-            p_days_to_close: null,
-            p_cluster_id: null,
-            p_embedding: embedding,
-            p_created_at: createdAt,
-            p_similarity: null,
-            p_threshold: 0.75,
-            p_redacted_count: redactedItems.length,
-            p_audit_note: 'Ingested via demo intake helper.',
-          }
-        );
-
-        if (rpcError) {
-          throw new Error(
-            `Failed ingesting sample ${ticketCode}: ${rpcError.message}`
-          );
-        }
+        await intakeGrievanceWithAudit({
+          ticketCode,
+          redactedText,
+          language: sample.language,
+          district: sample.district,
+          blockWard: sample.block_ward,
+          department: sample.department,
+          category: sample.category,
+          status: 'Open',
+          reopenCount: i === 0 ? 1 : 0,
+          daysToClose: null,
+          clusterId: null,
+          embedding,
+          createdAt,
+          similarity: null,
+          threshold: 0.75,
+          redactedCount: redactedItems.length,
+          auditNote: 'Ingested via demo intake helper.',
+        });
 
         createdCodes.push(ticketCode);
       }
@@ -248,9 +243,9 @@ export function UnassignedDiscoveryPanel({
     } finally {
       setLoadingSamples(false);
     }
-  };
+  }, [refreshData]);
 
-  const handleRunDiscovery = async () => {
+  const handleRunDiscovery = useCallback(async () => {
     setDiscovering(true);
     setBannerMessage(null);
     setEditingGroupId(null);
@@ -283,24 +278,7 @@ export function UnassignedDiscoveryPanel({
         return;
       }
 
-      const { data: embeddingRows, error: fetchError } = await supabase
-        .from('grievances')
-        .select('id, embedding')
-        .is('cluster_id', null);
-
-      if (fetchError) {
-        throw new Error(
-          `Failed loading unassigned grievance vectors: ${fetchError.message}`
-        );
-      }
-
-      const embeddingMap = new Map<string, number[]>();
-      for (const row of embeddingRows ?? []) {
-        const parsed = parseEmbeddingVector(row.embedding);
-        if (parsed) {
-          embeddingMap.set(row.id as string, parsed);
-        }
-      }
+      const embeddingMap = await fetchUnassignedGrievanceEmbeddings();
 
       const result = discoverUnassignedCandidateGroups(
         unassignedGrievances,
@@ -348,150 +326,141 @@ export function UnassignedDiscoveryPanel({
     } finally {
       setDiscovering(false);
     }
-  };
+  }, [unassignedGrievances]);
 
-  const persistAcceptedHypothesis = async (
-    item: CandidateHypothesisItem,
-    mode: 'accepted' | 'modified',
-    overrides?: EditDraft
-  ) => {
-    const { group, hypothesis } = item;
-    setBusyGroupId(group.groupId);
-    setBannerMessage(null);
+  const persistAcceptedHypothesis = useCallback(
+    async (
+      item: CandidateHypothesisItem,
+      mode: 'accepted' | 'modified',
+      overrides?: EditDraft
+    ) => {
+      const { group, hypothesis } = item;
+      setBusyGroupId(group.groupId);
+      setBannerMessage(null);
 
-    try {
-      const finalTitle =
-        overrides?.title.trim() || hypothesis.hypothesis_title_en;
-      const finalRootCauseEn =
-        overrides?.rootCause.trim() || hypothesis.root_cause_hypothesis_en;
-      const finalRootCauseHi =
-        overrides?.rootCauseHi.trim() || hypothesis.root_cause_hypothesis_hi;
-      const finalRecommendedAction =
-        overrides?.recommendedAction.trim() || hypothesis.recommended_action_en;
-      const [lat, lon] = resolveDistrictCoordinates(group.dominantDistrict);
-      const reopenedCount = group.grievances.filter(
-        (g) => g.reopen_count > 0 || g.status.toLowerCase() === 'reopened'
-      ).length;
-      const repeatRate =
-        group.complaintCount > 0
-          ? Math.round((reopenedCount / group.complaintCount) * 1000) / 10
-          : 0;
-      const riskScore = Math.min(
-        95,
-        Math.max(
-          58,
-          Math.round(hypothesis.confidence_score * 0.55 + group.complaintCount * 8)
-        )
-      );
-      const spikePct = computeObservedSpikePct(group.grievances);
-      const falseClosureFlag = group.grievances.some(
-        (g) =>
-          g.days_to_close !== null &&
-          g.days_to_close <= 2 &&
-          g.reopen_count > 0
-      );
+      try {
+        const finalTitle =
+          overrides?.title.trim() || hypothesis.hypothesis_title_en;
+        const finalRootCauseEn =
+          overrides?.rootCause.trim() || hypothesis.root_cause_hypothesis_en;
+        const finalRootCauseHi =
+          overrides?.rootCauseHi.trim() || hypothesis.root_cause_hypothesis_hi;
+        const finalRecommendedAction =
+          overrides?.recommendedAction.trim() ||
+          hypothesis.recommended_action_en;
+        const [lat, lon] = resolveDistrictCoordinates(group.dominantDistrict);
+        const reopenedCount = group.grievances.filter(
+          (g) => g.reopen_count > 0 || g.status.toLowerCase() === 'reopened'
+        ).length;
+        const repeatRate =
+          group.complaintCount > 0
+            ? Math.round((reopenedCount / group.complaintCount) * 1000) / 10
+            : 0;
+        const riskScore = Math.min(
+          95,
+          Math.max(
+            58,
+            Math.round(
+              hypothesis.confidence_score * 0.55 + group.complaintCount * 8
+            )
+          )
+        );
+        const spikePct = computeObservedSpikePct(group.grievances);
+        const falseClosureFlag = group.grievances.some(
+          (g) =>
+            g.days_to_close !== null &&
+            g.days_to_close <= 2 &&
+            g.reopen_count > 0
+        );
 
-      const supportingIds = group.grievances.map((g) => g.id);
+        const supportingIds = group.grievances.map((g) => g.id);
 
-      const { data: newClusterId, error: rpcError } = await supabase.rpc(
-        'accept_discovery_hypothesis_with_audit',
-        {
-          p_grievance_ids: supportingIds,
-          p_district: group.dominantDistrict,
-          p_block_ward: resolveBlockWard(group),
-          p_department: group.dominantDepartment,
-          p_title: finalTitle,
-          p_root_cause_en: finalRootCauseEn,
-          p_root_cause_hi: finalRootCauseHi,
-          p_recommended_action: finalRecommendedAction,
-          p_evidence_quotes: group.grievances
+        const resolvedClusterId = await acceptDiscoveryHypothesisWithAudit({
+          grievanceIds: supportingIds,
+          district: group.dominantDistrict,
+          blockWard: resolveBlockWard(group),
+          department: group.dominantDepartment,
+          title: finalTitle,
+          rootCauseEn: finalRootCauseEn,
+          rootCauseHi: finalRootCauseHi,
+          recommendedAction: finalRecommendedAction,
+          evidenceQuotes: group.grievances
             .slice(0, 3)
             .map((g) => `[${g.ticket_code}] ${g.redacted_text}`),
-          p_risk_score: riskScore,
-          p_repeat_rate: repeatRate,
-          p_spike_pct: spikePct,
-          p_false_closure_flag: falseClosureFlag,
-          p_lat: lat,
-          p_lon: lon,
-          p_modified: mode === 'modified',
-          p_mean_similarity: group.meanPairwiseSimilarity,
-          p_rationale: overrides?.rationale.trim() || null,
-        }
-      );
+          riskScore,
+          repeatRate,
+          spikePct,
+          falseClosureFlag,
+          lat,
+          lon,
+          modified: mode === 'modified',
+          meanSimilarity: group.meanPairwiseSimilarity,
+          rationale: overrides?.rationale.trim() || null,
+        });
 
-      if (rpcError || !newClusterId) {
-        throw new Error(
-          `Failed saving discovered cluster: ${rpcError?.message ?? 'No cluster ID returned'}`
+        setCandidates((prev) =>
+          prev.filter((c) => c.group.groupId !== group.groupId)
         );
+        setEditingGroupId(null);
+        setEditDraft(null);
+        await refreshData();
+        onClusterCreated(resolvedClusterId);
+        setBannerMessage({
+          type: 'success',
+          text: `Verified cluster "${finalTitle}" created and linked atomically to ${supportingIds.length} grievance(s).`,
+        });
+      } catch (err) {
+        setBannerMessage({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Failed saving discovered cluster.',
+        });
+      } finally {
+        setBusyGroupId(null);
       }
+    },
+    [onClusterCreated, refreshData]
+  );
 
-      const resolvedClusterId = newClusterId as string;
+  const handleRejectHypothesis = useCallback(
+    async (item: CandidateHypothesisItem) => {
+      const { group, hypothesis } = item;
+      setBusyGroupId(group.groupId);
+      setBannerMessage(null);
 
-      setCandidates((prev) =>
-        prev.filter((c) => c.group.groupId !== group.groupId)
-      );
-      setEditingGroupId(null);
-      setEditDraft(null);
-      await refreshData();
-      onClusterCreated(resolvedClusterId);
-      setBannerMessage({
-        type: 'success',
-        text: `Verified cluster "${finalTitle}" created and linked atomically to ${supportingIds.length} grievance(s).`,
-      });
-    } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Failed saving discovered cluster.',
-      });
-    } finally {
-      setBusyGroupId(null);
-    }
-  };
+      try {
+        await rejectDiscoveryHypothesisWithAudit({
+          grievanceIds: group.grievances.map((g) => g.id),
+          hypothesisTitle: hypothesis.hypothesis_title_en,
+          rationale: rejectReason.trim() || null,
+        });
 
-  const handleRejectHypothesis = async (item: CandidateHypothesisItem) => {
-    const { group, hypothesis } = item;
-    setBusyGroupId(group.groupId);
-    setBannerMessage(null);
-
-    try {
-      const { error: rpcError } = await supabase.rpc(
-        'reject_discovery_hypothesis_with_audit',
-        {
-          p_grievance_ids: group.grievances.map((g) => g.id),
-          p_hypothesis_title: hypothesis.hypothesis_title_en,
-          p_rationale: rejectReason.trim() || null,
-        }
-      );
-
-      if (rpcError) {
-        throw new Error(`Reject hypothesis RPC failed: ${rpcError.message}`);
+        setCandidates((prev) =>
+          prev.filter((c) => c.group.groupId !== group.groupId)
+        );
+        setRejectingGroupId(null);
+        setRejectReason('');
+        await refreshData();
+        setBannerMessage({
+          type: 'info',
+          text: `Rejected hypothesis "${hypothesis.hypothesis_title_en}". Supporting grievances remain unassigned and the rejection was logged atomically.`,
+        });
+      } catch (err) {
+        setBannerMessage({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Failed logging hypothesis rejection.',
+        });
+      } finally {
+        setBusyGroupId(null);
       }
-
-      setCandidates((prev) =>
-        prev.filter((c) => c.group.groupId !== group.groupId)
-      );
-      setRejectingGroupId(null);
-      setRejectReason('');
-      await refreshData();
-      setBannerMessage({
-        type: 'info',
-        text: `Rejected hypothesis "${hypothesis.hypothesis_title_en}". Supporting grievances remain unassigned and the rejection was logged atomically.`,
-      });
-    } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Failed logging hypothesis rejection.',
-      });
-    } finally {
-      setBusyGroupId(null);
-    }
-  };
+    },
+    [refreshData, rejectReason]
+  );
 
   const showInsufficientState =
     analysisResult !== null && candidates.length === 0 && !discovering;
@@ -567,6 +536,8 @@ export function UnassignedDiscoveryPanel({
 
       {bannerMessage && (
         <div
+          role={bannerMessage.type === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
           className={`mt-4 flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${
             bannerMessage.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
@@ -680,17 +651,22 @@ export function UnassignedDiscoveryPanel({
                     </span>
                   </div>
 
-                  <div className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-slate-200 bg-white p-1">
-                    <Languages className="ml-1.5 h-3.5 w-3.5 text-slate-500" />
+                  <div
+                    role="group"
+                    aria-label="Hypothesis language selector"
+                    className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-slate-200 bg-white p-1"
+                  >
+                    <Languages className="ml-1.5 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
                     <button
                       type="button"
+                      aria-pressed={activeLang === 'en'}
                       onClick={() =>
                         setCardLang((prev) => ({
                           ...prev,
                           [group.groupId]: 'en',
                         }))
                       }
-                      className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
+                      className={`rounded-md px-2 py-0.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         activeLang === 'en'
                           ? 'bg-slate-900 text-white'
                           : 'text-slate-600 hover:text-slate-900'
@@ -700,13 +676,14 @@ export function UnassignedDiscoveryPanel({
                     </button>
                     <button
                       type="button"
+                      aria-pressed={activeLang === 'hi'}
                       onClick={() =>
                         setCardLang((prev) => ({
                           ...prev,
                           [group.groupId]: 'hi',
                         }))
                       }
-                      className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
+                      className={`rounded-md px-2 py-0.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         activeLang === 'hi'
                           ? 'bg-slate-900 text-white'
                           : 'text-slate-600 hover:text-slate-900'
@@ -802,8 +779,9 @@ export function UnassignedDiscoveryPanel({
                   <div className="rounded-lg border border-slate-200 bg-white">
                     <button
                       type="button"
+                      aria-expanded={isExpanded}
                       onClick={() => toggleExpanded(group.groupId)}
-                      className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <FileSearch className="h-3.5 w-3.5 text-indigo-600" />
@@ -844,10 +822,14 @@ export function UnassignedDiscoveryPanel({
                         Modify Hypothesis Before Verification
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-700">
+                        <label
+                          htmlFor={`modify-title-${group.groupId}`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
                           Cluster Title
                         </label>
                         <input
+                          id={`modify-title-${group.groupId}`}
                           type="text"
                           value={editDraft.title}
                           onChange={(e) =>
@@ -857,10 +839,14 @@ export function UnassignedDiscoveryPanel({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-700">
+                        <label
+                          htmlFor={`modify-rc-en-${group.groupId}`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
                           Root-Cause Explanation (English)
                         </label>
                         <textarea
+                          id={`modify-rc-en-${group.groupId}`}
                           rows={2}
                           value={editDraft.rootCause}
                           onChange={(e) =>
@@ -873,10 +859,14 @@ export function UnassignedDiscoveryPanel({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-700">
+                        <label
+                          htmlFor={`modify-rc-hi-${group.groupId}`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
                           Root-Cause Explanation (हिंदी)
                         </label>
                         <textarea
+                          id={`modify-rc-hi-${group.groupId}`}
                           rows={2}
                           value={editDraft.rootCauseHi}
                           onChange={(e) =>
@@ -889,10 +879,14 @@ export function UnassignedDiscoveryPanel({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-700">
+                        <label
+                          htmlFor={`modify-action-${group.groupId}`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
                           Recommended Preventive Action
                         </label>
                         <textarea
+                          id={`modify-action-${group.groupId}`}
                           rows={2}
                           value={editDraft.recommendedAction}
                           onChange={(e) =>
@@ -905,10 +899,14 @@ export function UnassignedDiscoveryPanel({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-700">
+                        <label
+                          htmlFor={`modify-rationale-${group.groupId}`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
                           Officer Modification Rationale (optional)
                         </label>
                         <input
+                          id={`modify-rationale-${group.groupId}`}
                           type="text"
                           value={editDraft.rationale}
                           onChange={(e) =>
@@ -955,11 +953,15 @@ export function UnassignedDiscoveryPanel({
                   {/* Inline Reject Confirmation */}
                   {isRejecting && (
                     <div className="space-y-2.5 rounded-lg border border-rose-200 bg-white p-4">
-                      <label className="block text-xs font-semibold text-rose-900">
+                      <label
+                        htmlFor={`reject-reason-${group.groupId}`}
+                        className="block text-xs font-semibold text-rose-900"
+                      >
                         Rejection Reason (logged to audit_logs; grievances remain
                         unassigned)
                       </label>
                       <input
+                        id={`reject-reason-${group.groupId}`}
                         type="text"
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}

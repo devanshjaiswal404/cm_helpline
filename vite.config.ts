@@ -51,5 +51,35 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       geminiDevMiddleware(resolveGeminiConfig({}, serverEnv)),
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-supabase',
+                test: /node_modules[\\/]@supabase/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-leaflet',
+                test: /node_modules[\\/](?:leaflet|react-leaflet|@react-leaflet)/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-charts',
+                test: /node_modules[\\/](?:recharts|d3-)/,
+                priority: 25,
+              },
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](?:react|react-dom|scheduler)/,
+                priority: 20,
+              },
+            ],
+          },
+        },
+      },
+    },
   };
 });

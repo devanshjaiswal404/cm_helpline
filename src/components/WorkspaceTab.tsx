@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertOctagon,
   ArrowRight,
@@ -22,7 +22,10 @@ import {
 } from 'lucide-react';
 import type { UserRole } from '../App';
 import { computeInterventionImpact } from '../lib/interventionImpact';
-import { supabase } from '../lib/supabase';
+import {
+  reviewClusterWithAudit,
+  saveInterventionWithAudit,
+} from '../services/grievanceService';
 import type { Cluster, Grievance, Intervention } from '../types';
 import { UnassignedDiscoveryPanel } from './UnassignedDiscoveryPanel';
 
@@ -140,14 +143,18 @@ export function WorkspaceTab({
   loading,
   refreshData,
 }: WorkspaceTabProps) {
-  const sortedClusters = [...clusters].sort(
-    (a, b) => b.risk_score - a.risk_score
+  const sortedClusters = useMemo(
+    () => [...clusters].sort((a, b) => b.risk_score - a.risk_score),
+    [clusters]
   );
 
-  const selectedCluster =
-    sortedClusters.find((c) => c.id === selectedClusterId) ??
-    sortedClusters[0] ??
-    null;
+  const selectedCluster = useMemo(
+    () =>
+      sortedClusters.find((c) => c.id === selectedClusterId) ??
+      sortedClusters[0] ??
+      null,
+    [selectedClusterId, sortedClusters]
+  );
 
   const [languageMode, setLanguageMode] = useState<BilingualMode>('en');
   const [feedbackNote, setFeedbackNote] = useState('');
@@ -173,246 +180,258 @@ export function WorkspaceTab({
     text: string;
   } | null>(null);
 
-  const unassignedGrievances = grievances.filter((g) => g.cluster_id === null);
+  const unassignedGrievances = useMemo(
+    () => grievances.filter((g) => g.cluster_id === null),
+    [grievances]
+  );
   const unassignedCount = unassignedGrievances.length;
 
-  const linkedGrievances = selectedCluster
-    ? grievances.filter((g) => g.cluster_id === selectedCluster.id)
-    : [];
+  const linkedGrievances = useMemo(
+    () =>
+      selectedCluster
+        ? grievances.filter((g) => g.cluster_id === selectedCluster.id)
+        : [],
+    [grievances, selectedCluster]
+  );
 
-  const clusterInterventions = selectedCluster
-    ? interventions.filter((i) => i.cluster_id === selectedCluster.id)
-    : [];
+  const clusterInterventions = useMemo(
+    () =>
+      selectedCluster
+        ? interventions.filter((i) => i.cluster_id === selectedCluster.id)
+        : [],
+    [interventions, selectedCluster]
+  );
 
-  const handleReviewDecision = async (
-    reviewStatus: 'accepted' | 'modified' | 'rejected',
-    _actionLabel: string
-  ) => {
-    if (!selectedCluster) return;
-    setSubmittingReview(true);
-    setActionMessage(null);
+  const handleReviewDecision = useCallback(
+    async (
+      reviewStatus: 'accepted' | 'modified' | 'rejected',
+      _actionLabel: string
+    ) => {
+      if (!selectedCluster) return;
+      setSubmittingReview(true);
+      setActionMessage(null);
 
-    try {
-      const { error: rpcError } = await supabase.rpc(
-        'review_cluster_with_audit',
-        {
-          p_cluster_id: selectedCluster.id,
-          p_review_status: reviewStatus,
-          p_rationale: feedbackNote.trim() || null,
-        }
-      );
+      try {
+        await reviewClusterWithAudit({
+          clusterId: selectedCluster.id,
+          reviewStatus,
+          rationale: feedbackNote.trim() || null,
+        });
 
-      if (rpcError) {
-        throw new Error(`Cluster review RPC failed: ${rpcError.message}`);
+        setFeedbackNote('');
+        await refreshData();
+        setActionMessage({
+          type: 'success',
+          text: `Updated review status to "${formatStatusLabel(reviewStatus)}" and logged atomically to audit trail.`,
+        });
+      } catch (err) {
+        setActionMessage({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Failed to submit review.',
+        });
+      } finally {
+        setSubmittingReview(false);
+      }
+    },
+    [feedbackNote, refreshData, selectedCluster]
+  );
+
+  const handleAdvanceIntervention = useCallback(
+    async (intervention: Intervention) => {
+      if (!selectedCluster) return;
+      const currentStatus = normalizeInterventionStatus(intervention.status);
+      const nextStatus = getNextInterventionStatus(currentStatus);
+      if (!nextStatus) return;
+
+      setAdvancingId(intervention.id);
+      setActionMessage(null);
+
+      const nowIso = new Date().toISOString();
+      const nextStartedAt =
+        intervention.started_at ??
+        (nextStatus === 'IN_PROGRESS' || nextStatus === 'COMPLETED'
+          ? nowIso
+          : null);
+      const nextCompletedAt =
+        nextStatus === 'COMPLETED'
+          ? (intervention.completed_at ?? nowIso)
+          : (intervention.completed_at ?? null);
+
+      try {
+        await saveInterventionWithAudit({
+          interventionId: intervention.id,
+          clusterId: selectedCluster.id,
+          title: intervention.action_title,
+          description: intervention.officer_notes ?? '',
+          department: intervention.assigned_dept,
+          status: nextStatus,
+          rationale: null,
+          startedAt: nextStartedAt,
+          completedAt: nextCompletedAt,
+        });
+
+        setReferenceNow(new Date());
+        await refreshData();
+        setActionMessage({
+          type: 'success',
+          text: `Intervention moved to ${nextStatus} and logged atomically.`,
+        });
+      } catch (err) {
+        setActionMessage({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Failed to advance intervention status.',
+        });
+      } finally {
+        setAdvancingId(null);
+      }
+    },
+    [refreshData, selectedCluster]
+  );
+
+  const handleSaveInterventionDates = useCallback(
+    async (intervention: Intervention) => {
+      if (!selectedCluster || !editInterventionDraft) return;
+      const startedIso = dateInputToIso(editInterventionDraft.startedDate);
+      const completedIso = dateInputToIso(editInterventionDraft.completedDate);
+
+      if (
+        startedIso &&
+        completedIso &&
+        Date.parse(completedIso) < Date.parse(startedIso)
+      ) {
+        setActionMessage({
+          type: 'error',
+          text: 'Completion date cannot be earlier than start date.',
+        });
+        return;
       }
 
-      setFeedbackNote('');
-      await refreshData();
-      setActionMessage({
-        type: 'success',
-        text: `Updated review status to "${formatStatusLabel(reviewStatus)}" and logged atomically to audit trail.`,
-      });
-    } catch (err) {
-      setActionMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to submit review.',
-      });
-    } finally {
-      setSubmittingReview(false);
-    }
-  };
+      setAdvancingId(intervention.id);
+      setActionMessage(null);
 
-  const handleAdvanceIntervention = async (intervention: Intervention) => {
-    if (!selectedCluster) return;
-    const currentStatus = normalizeInterventionStatus(intervention.status);
-    const nextStatus = getNextInterventionStatus(currentStatus);
-    if (!nextStatus) return;
+      try {
+        await saveInterventionWithAudit({
+          interventionId: intervention.id,
+          clusterId: selectedCluster.id,
+          title: intervention.action_title,
+          description: intervention.officer_notes ?? '',
+          department: intervention.assigned_dept,
+          status: editInterventionDraft.status,
+          rationale: editInterventionDraft.rationale.trim() || null,
+          startedAt: startedIso,
+          completedAt: completedIso,
+        });
 
-    setAdvancingId(intervention.id);
-    setActionMessage(null);
+        setEditingInterventionId(null);
+        setEditInterventionDraft(null);
+        setReferenceNow(new Date());
+        await refreshData();
+        setActionMessage({
+          type: 'success',
+          text: 'Intervention dates and status saved atomically.',
+        });
+      } catch (err) {
+        setActionMessage({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Failed updating intervention dates.',
+        });
+      } finally {
+        setAdvancingId(null);
+      }
+    },
+    [editInterventionDraft, refreshData, selectedCluster]
+  );
 
-    const nowIso = new Date().toISOString();
-    const nextStartedAt =
-      intervention.started_at ??
-      (nextStatus === 'IN_PROGRESS' || nextStatus === 'COMPLETED'
-        ? nowIso
-        : null);
-    const nextCompletedAt =
-      nextStatus === 'COMPLETED'
-        ? (intervention.completed_at ?? nowIso)
-        : (intervention.completed_at ?? null);
+  const handleCreateIntervention = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!selectedCluster) return;
 
-    try {
-      const { error: rpcError } = await supabase.rpc(
-        'save_intervention_with_audit',
-        {
-          p_intervention_id: intervention.id,
-          p_cluster_id: selectedCluster.id,
-          p_title: intervention.action_title,
-          p_description: intervention.officer_notes ?? '',
-          p_department: intervention.assigned_dept,
-          p_status: nextStatus,
-          p_rationale: null,
-          p_started_at: nextStartedAt,
-          p_completed_at: nextCompletedAt,
-        }
-      );
+      const actionTitle = newActionTitle.trim();
+      const assignedDept =
+        newAssignedDept.trim() || selectedCluster.department;
+      const officerNotes = newOfficerNotes.trim();
 
-      if (rpcError) {
-        throw new Error(`Intervention RPC failed: ${rpcError.message}`);
+      if (!actionTitle) {
+        setActionMessage({
+          type: 'error',
+          text: 'Please enter a preventive action title before submitting.',
+        });
+        return;
       }
 
-      setReferenceNow(new Date());
-      await refreshData();
-      setActionMessage({
-        type: 'success',
-        text: `Intervention moved to ${nextStatus} and logged atomically.`,
-      });
-    } catch (err) {
-      setActionMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Failed to advance intervention status.',
-      });
-    } finally {
-      setAdvancingId(null);
-    }
-  };
+      const startedIso = dateInputToIso(newStartedDate);
+      const completedIso = dateInputToIso(newCompletedDate);
 
-  const handleSaveInterventionDates = async (intervention: Intervention) => {
-    if (!selectedCluster || !editInterventionDraft) return;
-    const startedIso = dateInputToIso(editInterventionDraft.startedDate);
-    const completedIso = dateInputToIso(editInterventionDraft.completedDate);
-
-    if (startedIso && completedIso && Date.parse(completedIso) < Date.parse(startedIso)) {
-      setActionMessage({
-        type: 'error',
-        text: 'Completion date cannot be earlier than start date.',
-      });
-      return;
-    }
-
-    setAdvancingId(intervention.id);
-    setActionMessage(null);
-
-    try {
-      const { error: rpcError } = await supabase.rpc(
-        'save_intervention_with_audit',
-        {
-          p_intervention_id: intervention.id,
-          p_cluster_id: selectedCluster.id,
-          p_title: intervention.action_title,
-          p_description: intervention.officer_notes ?? '',
-          p_department: intervention.assigned_dept,
-          p_status: editInterventionDraft.status,
-          p_rationale: editInterventionDraft.rationale.trim() || null,
-          p_started_at: startedIso,
-          p_completed_at: completedIso,
-        }
-      );
-
-      if (rpcError) {
-        throw new Error(`Intervention RPC failed: ${rpcError.message}`);
+      if (
+        startedIso &&
+        completedIso &&
+        Date.parse(completedIso) < Date.parse(startedIso)
+      ) {
+        setActionMessage({
+          type: 'error',
+          text: 'Completion date cannot be earlier than start date.',
+        });
+        return;
       }
 
-      setEditingInterventionId(null);
-      setEditInterventionDraft(null);
-      setReferenceNow(new Date());
-      await refreshData();
-      setActionMessage({
-        type: 'success',
-        text: 'Intervention dates and status saved atomically.',
-      });
-    } catch (err) {
-      setActionMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Failed updating intervention dates.',
-      });
-    } finally {
-      setAdvancingId(null);
-    }
-  };
+      setSubmittingIntervention(true);
+      setActionMessage(null);
 
-  const handleCreateIntervention = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!selectedCluster) return;
+      try {
+        await saveInterventionWithAudit({
+          interventionId: null,
+          clusterId: selectedCluster.id,
+          title: actionTitle,
+          description: officerNotes,
+          department: assignedDept,
+          status: newStatus,
+          rationale: null,
+          startedAt: startedIso,
+          completedAt: completedIso,
+        });
 
-    const actionTitle = newActionTitle.trim();
-    const assignedDept =
-      newAssignedDept.trim() || selectedCluster.department;
-    const officerNotes = newOfficerNotes.trim();
-
-    if (!actionTitle) {
-      setActionMessage({
-        type: 'error',
-        text: 'Please enter a preventive action title before submitting.',
-      });
-      return;
-    }
-
-    const startedIso = dateInputToIso(newStartedDate);
-    const completedIso = dateInputToIso(newCompletedDate);
-
-    if (startedIso && completedIso && Date.parse(completedIso) < Date.parse(startedIso)) {
-      setActionMessage({
-        type: 'error',
-        text: 'Completion date cannot be earlier than start date.',
-      });
-      return;
-    }
-
-    setSubmittingIntervention(true);
-    setActionMessage(null);
-
-    try {
-      const { error: rpcError } = await supabase.rpc(
-        'save_intervention_with_audit',
-        {
-          p_intervention_id: null,
-          p_cluster_id: selectedCluster.id,
-          p_title: actionTitle,
-          p_description: officerNotes,
-          p_department: assignedDept,
-          p_status: newStatus,
-          p_rationale: null,
-          p_started_at: startedIso,
-          p_completed_at: completedIso,
-        }
-      );
-
-      if (rpcError) {
-        throw new Error(`Intervention RPC failed: ${rpcError.message}`);
+        setNewActionTitle('');
+        setNewAssignedDept('');
+        setNewOfficerNotes('');
+        setNewStatus('PLANNED');
+        setNewStartedDate('');
+        setNewCompletedDate('');
+        setReferenceNow(new Date());
+        await refreshData();
+        setActionMessage({
+          type: 'success',
+          text: 'New preventive intervention logged atomically in audit trail.',
+        });
+      } catch (err) {
+        setActionMessage({
+          type: 'error',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Failed to log new preventive action.',
+        });
+      } finally {
+        setSubmittingIntervention(false);
       }
-
-      setNewActionTitle('');
-      setNewAssignedDept('');
-      setNewOfficerNotes('');
-      setNewStatus('PLANNED');
-      setNewStartedDate('');
-      setNewCompletedDate('');
-      setReferenceNow(new Date());
-      await refreshData();
-      setActionMessage({
-        type: 'success',
-        text: 'New preventive intervention logged atomically in audit trail.',
-      });
-    } catch (err) {
-      setActionMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Failed to log new preventive action.',
-      });
-    } finally {
-      setSubmittingIntervention(false);
-    }
-  };
+    },
+    [
+      newActionTitle,
+      newAssignedDept,
+      newCompletedDate,
+      newOfficerNotes,
+      newStartedDate,
+      newStatus,
+      refreshData,
+      selectedCluster,
+    ]
+  );
 
   if (loading && sortedClusters.length === 0) {
     return (
@@ -539,6 +558,8 @@ export function WorkspaceTab({
       <section className="space-y-6 lg:col-span-8">
         {actionMessage && (
           <div
+            role={actionMessage.type === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
             className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
               actionMessage.type === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
@@ -589,12 +610,17 @@ export function WorkspaceTab({
             </div>
 
             {/* Bilingual Toggle */}
-            <div className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-slate-200 bg-slate-100 p-1">
-              <Languages className="ml-1.5 h-3.5 w-3.5 text-slate-500" />
+            <div
+              role="group"
+              aria-label="Brief language selector"
+              className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-slate-200 bg-slate-100 p-1"
+            >
+              <Languages className="ml-1.5 h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
               <button
                 type="button"
+                aria-pressed={languageMode === 'en'}
                 onClick={() => setLanguageMode('en')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   languageMode === 'en'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -604,8 +630,9 @@ export function WorkspaceTab({
               </button>
               <button
                 type="button"
+                aria-pressed={languageMode === 'hi'}
                 onClick={() => setLanguageMode('hi')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   languageMode === 'hi'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -918,10 +945,14 @@ export function WorkspaceTab({
                     {isEditingItem && editInterventionDraft && (
                       <div className="grid grid-cols-1 gap-3 rounded-lg border border-indigo-200 bg-white p-3.5 sm:grid-cols-3">
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-700">
+                          <label
+                            htmlFor={`edit-status-${item.id}`}
+                            className="block text-[11px] font-medium text-slate-700"
+                          >
                             Status
                           </label>
                           <select
+                            id={`edit-status-${item.id}`}
                             value={editInterventionDraft.status}
                             onChange={(e) =>
                               setEditInterventionDraft({
@@ -938,10 +969,14 @@ export function WorkspaceTab({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-700">
+                          <label
+                            htmlFor={`edit-started-${item.id}`}
+                            className="block text-[11px] font-medium text-slate-700"
+                          >
                             Start Date
                           </label>
                           <input
+                            id={`edit-started-${item.id}`}
                             type="date"
                             value={editInterventionDraft.startedDate}
                             onChange={(e) =>
@@ -955,10 +990,14 @@ export function WorkspaceTab({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-700">
+                          <label
+                            htmlFor={`edit-completed-${item.id}`}
+                            className="block text-[11px] font-medium text-slate-700"
+                          >
                             Completion Date
                           </label>
                           <input
+                            id={`edit-completed-${item.id}`}
                             type="date"
                             value={editInterventionDraft.completedDate}
                             onChange={(e) =>
@@ -972,10 +1011,14 @@ export function WorkspaceTab({
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-medium text-slate-700">
+                          <label
+                            htmlFor={`edit-rationale-${item.id}`}
+                            className="block text-[11px] font-medium text-slate-700"
+                          >
                             Update Rationale (optional)
                           </label>
                           <input
+                            id={`edit-rationale-${item.id}`}
                             type="text"
                             value={editInterventionDraft.rationale}
                             onChange={(e) =>
@@ -996,9 +1039,9 @@ export function WorkspaceTab({
                             onClick={() =>
                               void handleSaveInterventionDates(item)
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
                           >
-                            <Check className="h-3.5 w-3.5" />
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Save Dates &amp; Status</span>
                           </button>
                         </div>

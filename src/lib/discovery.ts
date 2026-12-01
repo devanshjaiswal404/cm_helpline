@@ -6,6 +6,7 @@ export const MIN_CLUSTER_SIZE = 2;
 
 export interface GrievanceWithEmbedding extends Grievance {
   embedding: number[];
+  norm?: number;
 }
 
 export interface DiscoveryGroup {
@@ -89,26 +90,53 @@ export function parseEmbeddingVector(raw: unknown): number[] | null {
   return parsed;
 }
 
+/**
+ * Computes the Euclidean (L2) norm of an embedding vector once for reuse.
+ */
+export function computeVectorNorm(vec: number[]): number {
+  let sumSq = 0;
+  for (let i = 0; i < vec.length; i++) {
+    sumSq += vec[i] * vec[i];
+  }
+  return Math.sqrt(sumSq);
+}
+
+/**
+ * Computes cosine similarity using precomputed L2 norms to avoid repeated
+ * square-root and magnitude calculations inside O(N^2) comparison loops.
+ */
+export function cosineSimilarityWithNorms(
+  a: number[],
+  normA: number,
+  b: number[],
+  normB: number
+): number {
+  if (a.length === 0 || a.length !== b.length || normA === 0 || normB === 0) {
+    return 0;
+  }
+
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+  }
+
+  return dot / (normA * normB);
+}
+
+/**
+ * Computes cosine similarity between two embedding vectors.
+ */
 export function cosineSimilarity(a: number[], b: number[]): number {
   if (a.length === 0 || a.length !== b.length) {
     return 0;
   }
 
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-
-  if (normA === 0 || normB === 0) {
-    return 0;
-  }
-
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  return cosineSimilarityWithNorms(
+    a,
+    computeVectorNorm(a),
+    b,
+    computeVectorNorm(b)
+  );
 }
 
 function getMode(values: string[]): string {
@@ -175,11 +203,12 @@ function buildDiscoveryGroup(
   let similaritySum = 0;
   let pairCount = 0;
   for (let i = 0; i < sortedMembers.length; i++) {
+    const vecI = sortedMembers[i].embedding;
+    const normI = sortedMembers[i].norm ?? computeVectorNorm(vecI);
     for (let j = i + 1; j < sortedMembers.length; j++) {
-      similaritySum += cosineSimilarity(
-        sortedMembers[i].embedding,
-        sortedMembers[j].embedding
-      );
+      const vecJ = sortedMembers[j].embedding;
+      const normJ = sortedMembers[j].norm ?? computeVectorNorm(vecJ);
+      similaritySum += cosineSimilarityWithNorms(vecI, normI, vecJ, normJ);
       pairCount += 1;
     }
   }
@@ -270,7 +299,11 @@ export function discoverUnassignedCandidateGroups(
       continue;
     }
 
-    withEmbeddings.push({ ...grievance, embedding });
+    withEmbeddings.push({
+      ...grievance,
+      embedding,
+      norm: computeVectorNorm(embedding),
+    });
   }
 
   const n = withEmbeddings.length;
@@ -285,13 +318,20 @@ export function discoverUnassignedCandidateGroups(
 
     while (queue.length > 0) {
       const currentIdx = queue.shift()!;
-      component.push(withEmbeddings[currentIdx]);
+      const current = withEmbeddings[currentIdx];
+      const currentNorm = current.norm ?? computeVectorNorm(current.embedding);
+      component.push(current);
 
       for (let neighborIdx = 0; neighborIdx < n; neighborIdx++) {
         if (visited[neighborIdx]) continue;
-        const sim = cosineSimilarity(
-          withEmbeddings[currentIdx].embedding,
-          withEmbeddings[neighborIdx].embedding
+        const neighbor = withEmbeddings[neighborIdx];
+        const neighborNorm =
+          neighbor.norm ?? computeVectorNorm(neighbor.embedding);
+        const sim = cosineSimilarityWithNorms(
+          current.embedding,
+          currentNorm,
+          neighbor.embedding,
+          neighborNorm
         );
         if (sim >= DISCOVERY_SIMILARITY_THRESHOLD) {
           visited[neighborIdx] = true;

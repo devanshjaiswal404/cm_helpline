@@ -65,8 +65,12 @@ export function AuthGate({
           </div>
 
           {loading ? (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-8 text-center shadow-xl">
-              <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-400" />
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-2xl border border-slate-800 bg-slate-900/90 p-8 text-center shadow-xl"
+            >
+              <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-400" aria-hidden="true" />
               <p className="mt-3 text-sm text-slate-300">
                 Verifying session and role permissions...
               </p>
@@ -98,8 +102,11 @@ export function AuthGate({
               </div>
 
               {authError && (
-                <div className="mt-4 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/60 p-3 text-xs text-rose-200">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/60 p-3 text-xs text-rose-200"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
                   <span>{authError}</span>
                 </div>
               )}
@@ -108,17 +115,17 @@ export function AuthGate({
                 <button
                   type="button"
                   onClick={() => void onRefreshProfile()}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Recheck Role</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void onSignOut()}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Sign Out</span>
                 </button>
               </div>
@@ -134,8 +141,11 @@ export function AuthGate({
               </div>
 
               {authError && (
-                <div className="mb-4 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/60 p-3 text-xs text-rose-200">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                <div
+                  role="alert"
+                  className="mb-4 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-950/60 p-3 text-xs text-rose-200"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
                   <span>{authError}</span>
                 </div>
               )}
@@ -184,7 +194,7 @@ export function AuthGate({
                 <button
                   type="submit"
                   disabled={submitting || !email.trim() || !password}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? (
                     <>

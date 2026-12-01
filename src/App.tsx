@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { useAuth } from './hooks/useAuth';
 import { useDashboardData } from './hooks/useDashboardData';
 import type { UserProfile, UserRole } from './types';
@@ -104,6 +105,13 @@ function AuthenticatedDashboard({
 
   return (
     <div className="flex min-h-screen bg-slate-100 text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-lg focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      >
+        Skip to main content
+      </a>
+
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
@@ -136,10 +144,10 @@ function AuthenticatedDashboard({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:hidden"
             aria-label="Close navigation"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -151,8 +159,9 @@ function AuthenticatedDashboard({
               <button
                 key={tab.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleSelectTab(tab.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   isActive
                     ? 'bg-indigo-600/20 text-white ring-1 ring-indigo-400/40'
                     : 'text-slate-300 hover:bg-slate-900 hover:text-white'
@@ -162,6 +171,7 @@ function AuthenticatedDashboard({
                   className={`h-4 w-4 shrink-0 ${
                     isActive ? 'text-indigo-300' : 'text-slate-400'
                   }`}
+                  aria-hidden="true"
                 />
                 <span className="truncate">{tab.label}</span>
               </button>
@@ -204,10 +214,10 @@ function AuthenticatedDashboard({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:hidden"
               aria-label="Open navigation"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <div>
               <div className="flex items-center gap-2">
@@ -240,10 +250,12 @@ function AuthenticatedDashboard({
               type="button"
               onClick={() => void refreshData()}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label="Refresh dashboard data"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
               />
               <span>{refreshing ? 'Refreshing' : 'Refresh'}</span>
             </button>
@@ -253,7 +265,7 @@ function AuthenticatedDashboard({
                 {displayEmail}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-200">
-                <UserCheck className="h-3 w-3" />
+                <UserCheck className="h-3 w-3" aria-hidden="true" />
                 {profile.role}
               </span>
             </div>
@@ -261,20 +273,24 @@ function AuthenticatedDashboard({
             <button
               type="button"
               onClick={() => void onSignOut()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+              aria-label="Sign out of portal"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Sign Out</span>
             </button>
           </div>
         </header>
 
         {/* Main Content Canvas */}
-        <main className="flex-1 p-4 sm:p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6">
           {error && (
-            <div className="mb-6 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="alert"
+              className="mb-6 flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between"
+            >
               <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
                 <div>
                   <p className="font-semibold">Supabase Query Error</p>
                   <p className="mt-0.5 font-mono text-xs text-rose-800">{error}</p>
@@ -283,21 +299,26 @@ function AuthenticatedDashboard({
               <button
                 type="button"
                 onClick={() => void refreshData()}
-                className="self-start rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 sm:self-center"
+                className="self-start rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:self-center"
               >
                 Retry
               </button>
             </div>
           )}
 
-          <Suspense
-            fallback={
-              <div className="flex min-h-[320px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600 shadow-xs">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" />
-                <span>Loading module...</span>
-              </div>
-            }
-          >
+          <ErrorBoundary key={activeTabId}>
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex min-h-[320px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600 shadow-xs"
+                >
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" aria-hidden="true" />
+                  <span>Loading module...</span>
+                </div>
+              }
+            >
             {activeTabId === 'overview' && (
               <OverviewTab
                 clusters={clusters}
@@ -342,6 +363,7 @@ function AuthenticatedDashboard({
               />
             )}
           </Suspense>
+          </ErrorBoundary>
         </main>
 
         {/* Persistent Bottom Governance Footer Banner */}

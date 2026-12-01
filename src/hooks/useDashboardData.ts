@@ -22,15 +22,24 @@ interface FetchResult {
   error: string | null;
 }
 
+const CLUSTER_SELECT_COLUMNS =
+  'id, district, block_ward, department, title, root_cause_en, root_cause_hi, recommended_action, evidence_quotes, risk_score, repeat_rate, spike_pct, false_closure_flag, review_status, lat, lon, created_at';
+
 const GRIEVANCE_SELECT_COLUMNS =
   'id, ticket_code, redacted_text, language, district, block_ward, department, category, status, reopen_count, days_to_close, cluster_id, created_at';
+
+const INTERVENTION_SELECT_COLUMNS =
+  'id, cluster_id, action_title, assigned_dept, status, officer_notes, started_at, completed_at, created_at';
+
+const AUDIT_LOG_SELECT_COLUMNS =
+  'id, cluster_id, actor_id, actor_role, action_type, details, created_at';
 
 async function fetchAllDashboardData(): Promise<FetchResult> {
   const [clustersRes, grievancesRes, interventionsRes, auditLogsRes] =
     await Promise.all([
       supabase
         .from('clusters')
-        .select('*')
+        .select(CLUSTER_SELECT_COLUMNS)
         .order('risk_score', { ascending: false }),
       supabase
         .from('grievances')
@@ -38,11 +47,11 @@ async function fetchAllDashboardData(): Promise<FetchResult> {
         .order('created_at', { ascending: false }),
       supabase
         .from('interventions')
-        .select('*')
+        .select(INTERVENTION_SELECT_COLUMNS)
         .order('created_at', { ascending: false }),
       supabase
         .from('audit_logs')
-        .select('*')
+        .select(AUDIT_LOG_SELECT_COLUMNS)
         .order('created_at', { ascending: false }),
     ]);
 

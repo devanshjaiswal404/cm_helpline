@@ -1,4 +1,10 @@
 import type { Cluster } from '../types';
+import {
+  computeVectorNorm,
+  cosineSimilarityWithNorms,
+} from './discovery';
+
+export { computeVectorNorm, cosineSimilarityWithNorms };
 
 export const DEFAULT_CLUSTER_MATCH_THRESHOLD = 0.75;
 export const MIN_CLUSTER_MATCH_THRESHOLD = 0.5;
@@ -145,3 +151,9 @@ export function selectQualifiedClusterMatch(
     threshold,
   };
 }
+
+/**
+ * Alias for `selectQualifiedClusterMatch` preserving backward compatibility
+ * for callers expecting a strict thresholded best-match selector.
+ */
+export const selectBestClusterMatch = selectQualifiedClusterMatch;

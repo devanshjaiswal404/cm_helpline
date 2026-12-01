@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -27,7 +27,10 @@ import {
   type SemanticMatchCandidate,
 } from '../lib/matching';
 import { redactPII, type RedactPIIResult } from '../lib/privacy';
-import { supabase } from '../lib/supabase';
+import {
+  intakeGrievanceWithAudit,
+  matchGrievancesByEmbedding,
+} from '../services/grievanceService';
 import type { Cluster, Grievance } from '../types';
 
 export interface IntakeSimulatorTabProps {
@@ -122,26 +125,39 @@ export function IntakeSimulatorTab({
 
   const thresholdPctLabel = `${Math.round(CLUSTER_MATCH_THRESHOLD * 100)}%`;
 
-  const topSimilarityPct =
-    pipeline.decision?.topObservedSimilarity !== null &&
-    pipeline.decision?.topObservedSimilarity !== undefined
-      ? `${(pipeline.decision.topObservedSimilarity * 100).toFixed(1)}%`
-      : null;
+  const decision = pipeline.decision;
 
-  const isTopMatchUnassignedAboveThreshold = Boolean(
-    pipeline.decision &&
-      !pipeline.decision.qualifyingMatch &&
-      pipeline.decision.topMatch &&
-      pipeline.decision.topMatch.cluster_id === null &&
-      pipeline.decision.topObservedSimilarity !== null &&
-      pipeline.decision.topObservedSimilarity >= pipeline.decision.threshold
+  const topSimilarityPct = useMemo(
+    () =>
+      decision?.topObservedSimilarity !== null &&
+      decision?.topObservedSimilarity !== undefined
+        ? `${(decision.topObservedSimilarity * 100).toFixed(1)}%`
+        : null,
+    [decision]
   );
 
-  const isTopMatchAboveThresholdWithoutCluster = Boolean(
-    pipeline.decision &&
-      !pipeline.decision.qualifyingMatch &&
-      pipeline.decision.topObservedSimilarity !== null &&
-      pipeline.decision.topObservedSimilarity >= pipeline.decision.threshold
+  const isTopMatchUnassignedAboveThreshold = useMemo(
+    () =>
+      Boolean(
+        decision &&
+          !decision.qualifyingMatch &&
+          decision.topMatch &&
+          decision.topMatch.cluster_id === null &&
+          decision.topObservedSimilarity !== null &&
+          decision.topObservedSimilarity >= decision.threshold
+      ),
+    [decision]
+  );
+
+  const isTopMatchAboveThresholdWithoutCluster = useMemo(
+    () =>
+      Boolean(
+        decision &&
+          !decision.qualifyingMatch &&
+          decision.topObservedSimilarity !== null &&
+          decision.topObservedSimilarity >= decision.threshold
+      ),
+    [decision]
   );
 
   const districtOptions = useMemo(
@@ -167,11 +183,11 @@ export function IntakeSimulatorTab({
     [grievances]
   );
 
-  const loadSample = (sample: { district: string; text: string }) => {
+  const loadSample = useCallback((sample: { district: string; text: string }) => {
     setDistrict(sample.district);
     setRawText(sample.text);
     setPipeline(INITIAL_PIPELINE);
-  };
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -209,20 +225,11 @@ export function IntakeSimulatorTab({
       // Step 3: pgvector Semantic Match (strict threshold, zero fallback)
       activeStep = 3;
       const embedding = await getEmbedding(redaction.redactedText);
-      const { data: rpcData, error: rpcError } = await supabase.rpc(
-        'match_grievances',
-        {
-          query_embedding: embedding,
-          match_threshold: CLUSTER_MATCH_THRESHOLD,
-          match_count: 5,
-        }
+      const matches = await matchGrievancesByEmbedding(
+        embedding,
+        CLUSTER_MATCH_THRESHOLD,
+        5
       );
-
-      if (rpcError) {
-        throw new Error(`match_grievances RPC failed: ${rpcError.message}`);
-      }
-
-      const matches = (rpcData ?? []) as SemanticMatchCandidate[];
       const decision = selectQualifiedClusterMatch(
         matches,
         clusters,
@@ -243,37 +250,27 @@ export function IntakeSimulatorTab({
       activeStep = 4;
       const ticketCode = `CM181-SIM-${Date.now().toString().slice(-6)}`;
 
-      const { error: intakeRpcError } = await supabase.rpc(
-        'intake_grievance_with_audit',
-        {
-          p_ticket_code: ticketCode,
-          p_redacted_text: redaction.redactedText,
-          p_language: analysis.language,
-          p_district: district,
-          p_block_ward:
-            decision.matchedCluster?.block_ward ?? `${district} (Pending Review)`,
-          p_department: analysis.department,
-          p_category: analysis.category,
-          p_status: 'Open',
-          p_reopen_count: 0,
-          p_days_to_close: null,
-          p_cluster_id: decision.matchedClusterId,
-          p_embedding: embedding,
-          p_created_at: null,
-          p_similarity:
-            decision.qualifyingMatch?.similarity ??
-            decision.topObservedSimilarity,
-          p_threshold: decision.threshold,
-          p_redacted_count: redaction.redactedItems.length,
-          p_audit_note: null,
-        }
-      );
-
-      if (intakeRpcError) {
-        throw new Error(
-          `Atomic intake RPC failed: ${intakeRpcError.message}`
-        );
-      }
+      await intakeGrievanceWithAudit({
+        ticketCode,
+        redactedText: redaction.redactedText,
+        language: analysis.language,
+        district,
+        blockWard:
+          decision.matchedCluster?.block_ward ?? `${district} (Pending Review)`,
+        department: analysis.department,
+        category: analysis.category,
+        status: 'Open',
+        reopenCount: 0,
+        daysToClose: null,
+        clusterId: decision.matchedClusterId,
+        embedding,
+        createdAt: null,
+        similarity:
+          decision.qualifyingMatch?.similarity ?? decision.topObservedSimilarity,
+        threshold: decision.threshold,
+        redactedCount: redaction.redactedItems.length,
+        auditNote: null,
+      });
 
       await refreshData();
 
@@ -420,7 +417,10 @@ export function IntakeSimulatorTab({
         {/* Right Column: 4-Step Visual Pipeline */}
         <section className="space-y-4 xl:col-span-7">
           {pipeline.errorMessage && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900"
+            >
               <span className="font-semibold">Pipeline Error: </span>
               <span className="font-mono">{pipeline.errorMessage}</span>
             </div>
@@ -567,7 +567,11 @@ export function IntakeSimulatorTab({
               <div className="mt-3 space-y-3">
                 {pipeline.decision.matchedCluster &&
                 pipeline.decision.qualifyingMatch ? (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-emerald-950">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-emerald-950"
+                  >
                     Matched to Cluster{' '}
                     <strong>{pipeline.decision.matchedCluster.title}</strong>{' '}
                     (cosine similarity{' '}
@@ -583,7 +587,11 @@ export function IntakeSimulatorTab({
                     ).
                   </div>
                 ) : (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                  >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     {isTopMatchUnassignedAboveThreshold && topSimilarityPct ? (
                       <span>
@@ -661,7 +669,11 @@ export function IntakeSimulatorTab({
             {pipeline.step4 === 'done' && pipeline.decision ? (
               pipeline.decision.matchedCluster &&
               pipeline.decision.qualifyingMatch ? (
-                <div className="mt-3 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mt-3 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div className="space-y-1 text-xs">
                     <div className="font-semibold text-emerald-950">
                       Saved Ticket:{' '}
@@ -701,7 +713,11 @@ export function IntakeSimulatorTab({
                   )}
                 </div>
               ) : (
-                <div className="mt-3 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-xs text-amber-950">
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mt-3 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-xs text-amber-950"
+                >
                   <div className="font-semibold">
                     Saved Ticket:{' '}
                     <span className="font-mono">

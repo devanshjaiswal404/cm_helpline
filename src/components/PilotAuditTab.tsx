@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -19,7 +19,10 @@ import {
   LABELLED_EVAL_SET,
   type LabelledEvalSample,
 } from '../data/labelledEvalSet';
-import { cosineSimilarity } from '../lib/discovery';
+import {
+  computeVectorNorm,
+  cosineSimilarityWithNorms,
+} from '../lib/discovery';
 import {
   canonicalizeCategory,
   canonicalizeDepartment,
@@ -29,11 +32,8 @@ import {
   type LinkageMetricsResult,
 } from '../lib/evaluation';
 import { analyzeIncomingGrievance, getEmbedding } from '../lib/gemini';
-import {
-  CLUSTER_MATCH_THRESHOLD,
-  type SemanticMatchCandidate,
-} from '../lib/matching';
-import { supabase } from '../lib/supabase';
+import { CLUSTER_MATCH_THRESHOLD } from '../lib/matching';
+import { matchGrievancesByEmbedding } from '../services/grievanceService';
 import type { AuditLog, Cluster, Grievance, Intervention } from '../types';
 
 export interface PilotAuditTabProps {
@@ -223,7 +223,7 @@ export function PilotAuditTab({
     return map;
   }, [clusters]);
 
-  const handleRunEvaluation = async () => {
+  const handleRunEvaluation = useCallback(async () => {
     setEvaluating(true);
     setEvalError(null);
     setEvalProgress({
@@ -266,6 +266,7 @@ export function PilotAuditTab({
         rawCat: string;
         predCat: string;
         embedding: number[];
+        norm: number;
         rpcPredictedLinked: boolean;
         rpcTopSimilarity: number | null;
       }> = [];
@@ -287,22 +288,11 @@ export function PilotAuditTab({
         let rpcTopSimilarity: number | null = null;
 
         if (useSupabaseClusters) {
-          const { data: rpcData, error: rpcError } = await supabase.rpc(
-            'match_grievances',
-            {
-              query_embedding: embedding,
-              match_threshold: CLUSTER_MATCH_THRESHOLD,
-              match_count: 5,
-            }
+          const matches = await matchGrievancesByEmbedding(
+            embedding,
+            CLUSTER_MATCH_THRESHOLD,
+            5
           );
-
-          if (rpcError) {
-            throw new Error(
-              `match_grievances RPC failed on ${sample.id}: ${rpcError.message}`
-            );
-          }
-
-          const matches = (rpcData ?? []) as SemanticMatchCandidate[];
           const qualifying = matches
             .filter(
               (m) =>
@@ -326,6 +316,7 @@ export function PilotAuditTab({
           rawCat: analysis.category,
           predCat: canonicalizeCategory(analysis.category),
           embedding,
+          norm: computeVectorNorm(embedding),
           rpcPredictedLinked,
           rpcTopSimilarity,
         });
@@ -340,9 +331,11 @@ export function PilotAuditTab({
           for (let j = 0; j < intermediate.length; j++) {
             if (j === idx) continue;
             if (intermediate[j].sample.expected_cluster_topic === null) continue;
-            const sim = cosineSimilarity(
+            const sim = cosineSimilarityWithNorms(
               item.embedding,
-              intermediate[j].embedding
+              item.norm,
+              intermediate[j].embedding,
+              intermediate[j].norm
             );
             if (sim > maxSim) maxSim = sim;
           }
@@ -406,7 +399,7 @@ export function PilotAuditTab({
       setEvaluating(false);
       setEvalProgress(null);
     }
-  };
+  }, [clusters, telemetry.clusteredCount]);
 
   return (
     <div className="space-y-6">
@@ -531,11 +524,11 @@ export function PilotAuditTab({
             type="button"
             disabled={evaluating}
             onClick={() => void handleRunEvaluation()}
-            className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
+            className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
           >
             {evaluating ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 <span>
                   {evalProgress
                     ? `Evaluating ${evalProgress.current} / ${evalProgress.total} (${evalProgress.sampleId})...`
@@ -544,22 +537,40 @@ export function PilotAuditTab({
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5" />
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Run Labelled Evaluation (12 Samples)</span>
               </>
             )}
           </button>
         </div>
 
+        {evaluating && evalProgress && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs text-indigo-950"
+          >
+            Running sample {evalProgress.current} of {evalProgress.total} (
+            <span className="font-mono">{evalProgress.sampleId}</span>)...
+          </div>
+        )}
+
         {evalError && (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
             <span>{evalError}</span>
           </div>
         )}
 
         {evalReport && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs text-emerald-950">
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs text-emerald-950"
+          >
             <span>
               Evaluated on <strong>N={evalReport.sampleCount}</strong> labelled
               samples at{' '}
@@ -702,8 +713,9 @@ export function PilotAuditTab({
           <div className="mt-4 rounded-lg border border-slate-200">
             <button
               type="button"
+              aria-expanded={showSampleBreakdown}
               onClick={() => setShowSampleBreakdown((prev) => !prev)}
-              className="flex w-full items-center justify-between bg-slate-50 px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100"
+              className="flex w-full items-center justify-between bg-slate-50 px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <span>
                 Sample-by-Sample Prediction Audit Table (

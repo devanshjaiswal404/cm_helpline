@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Map as LeafletMap } from 'leaflet';
 import {
   Activity,
   AlertOctagon,
@@ -82,6 +83,26 @@ export function OverviewTab({
   const [selectedDistrict, setSelectedDistrict] = useState<string>('All');
   const [selectedDepartment, setSelectedDepartment] = useState<string>('All');
   const [mountNow] = useState<number>(() => Date.now());
+  const mapInstanceRef = useRef<LeafletMap | null>(null);
+
+  useEffect(() => {
+    return () => {
+      const map = mapInstanceRef.current;
+      mapInstanceRef.current = null;
+      if (map) {
+        try {
+          map.remove();
+        } catch {
+          // react-leaflet may already tear down the map container on unmount
+        }
+      }
+    };
+  }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setSelectedDistrict('All');
+    setSelectedDepartment('All');
+  }, []);
 
   const referenceNow = useMemo(() => {
     if (lastSyncedAt) {
@@ -285,13 +306,11 @@ export function OverviewTab({
           {filtersActive && (
             <button
               type="button"
-              onClick={() => {
-                setSelectedDistrict('All');
-                setSelectedDepartment('All');
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              onClick={handleResetFilters}
+              aria-label="Reset jurisdiction and department filters"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset</span>
             </button>
           )}
@@ -412,6 +431,7 @@ export function OverviewTab({
 
           <div className="relative overflow-hidden rounded-lg border border-slate-200">
             <MapContainer
+              ref={mapInstanceRef}
               center={MP_CENTER}
               zoom={7}
               scrollWheelZoom
@@ -517,7 +537,8 @@ export function OverviewTab({
                       key={cluster.id}
                       type="button"
                       onClick={() => onSelectCluster(cluster.id)}
-                      className="group flex w-full items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40"
+                      aria-label={`Inspect ${cluster.district} ${cluster.block_ward}: ${cluster.title}`}
+                      className="group flex w-full items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">

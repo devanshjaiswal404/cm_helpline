@@ -73,6 +73,8 @@ function sendJson(
 ): void {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
   if (extraHeaders) {
     for (const [key, value] of Object.entries(extraHeaders)) {
       res.setHeader(key, value);
