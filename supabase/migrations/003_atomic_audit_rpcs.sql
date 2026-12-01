@@ -289,7 +289,7 @@ BEGIN
     v_linked_count,
     COALESCE(v_ticket_codes, 'none'),
     CASE
-      WHEN p_mean_similarity IS NOT NULL THEN format(' with %.1f%% mean similarity', p_mean_similarity * 100)
+      WHEN p_mean_similarity IS NOT NULL THEN format(' with %s%% mean similarity', round((p_mean_similarity * 100)::numeric, 1)::text)
       ELSE ''
     END
   );
@@ -465,10 +465,10 @@ BEGIN
       p_department,
       p_district,
       CASE
-        WHEN p_similarity IS NOT NULL THEN format('%.1f%%', p_similarity * 100)
+        WHEN p_similarity IS NOT NULL THEN format('%s%%', round((p_similarity * 100)::numeric, 1)::text)
         ELSE 'none'
       END,
-      COALESCE(to_char(COALESCE(p_threshold, 0.75) * 100, 'FM990'), '75'),
+      COALESCE(round((COALESCE(p_threshold, 0.75) * 100)::numeric, 0)::text, '75'),
       COALESCE(p_redacted_count, 0)
     );
   END IF;

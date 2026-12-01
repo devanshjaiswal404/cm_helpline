@@ -36,6 +36,7 @@ export interface ClusterMatchDecision {
   matchedCluster: Cluster | null;
   matchedClusterId: string | null;
   qualifyingMatch: SemanticMatchCandidate | null;
+  topMatch: SemanticMatchCandidate | null;
   topObservedSimilarity: number | null;
   threshold: number;
 }
@@ -82,10 +83,10 @@ export function selectQualifiedClusterMatch(
   const sortedBySimilarity = [...matches].sort(
     (a, b) => b.similarity - a.similarity
   );
+  const topMatch = sortedBySimilarity[0] ?? null;
   const topObservedSimilarity =
-    sortedBySimilarity.length > 0 &&
-    Number.isFinite(sortedBySimilarity[0].similarity)
-      ? sortedBySimilarity[0].similarity
+    topMatch && Number.isFinite(topMatch.similarity)
+      ? topMatch.similarity
       : null;
 
   const clusterById = new Map<string, Cluster>(
@@ -119,6 +120,7 @@ export function selectQualifiedClusterMatch(
       matchedCluster: null,
       matchedClusterId: null,
       qualifyingMatch: null,
+      topMatch,
       topObservedSimilarity,
       threshold,
     };
@@ -138,6 +140,7 @@ export function selectQualifiedClusterMatch(
     matchedCluster: best.cluster,
     matchedClusterId: best.cluster.id,
     qualifyingMatch: best.candidate,
+    topMatch,
     topObservedSimilarity,
     threshold,
   };

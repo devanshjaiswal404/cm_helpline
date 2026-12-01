@@ -60,12 +60,19 @@ export interface Intervention {
   created_at: string;
 }
 
+export type AuditLogDetails =
+  | string
+  | {
+      summary?: string;
+      [key: string]: unknown;
+    };
+
 export interface AuditLog {
   id: string;
   cluster_id: string | null;
   actor_id: string | null;
   actor_role: string;
   action_type: string;
-  details: string;
+  details: AuditLogDetails;
   created_at: string;
 }

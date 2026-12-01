@@ -126,6 +126,26 @@ function formatPct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+function formatAuditDetails(details: AuditLog['details']): string {
+  if (typeof details === 'string') {
+    return details;
+  }
+  if (details && typeof details === 'object') {
+    if (
+      typeof details.summary === 'string' &&
+      details.summary.trim().length > 0
+    ) {
+      return details.summary;
+    }
+    try {
+      return JSON.stringify(details);
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
 export function PilotAuditTab({
   clusters,
   grievances,
@@ -901,7 +921,9 @@ export function PilotAuditTab({
                         </span>
                       </td>
                       <td className="px-6 py-3.5 text-slate-700">
-                        <p className="leading-relaxed">{log.details}</p>
+                        <p className="leading-relaxed">
+                          {formatAuditDetails(log.details)}
+                        </p>
                         {linkedCluster && (
                           <p className="mt-0.5 text-[11px] text-slate-500">
                             Cluster: {linkedCluster.district} —{' '}

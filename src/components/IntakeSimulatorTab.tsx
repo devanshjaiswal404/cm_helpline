@@ -122,6 +122,28 @@ export function IntakeSimulatorTab({
 
   const thresholdPctLabel = `${Math.round(CLUSTER_MATCH_THRESHOLD * 100)}%`;
 
+  const topSimilarityPct =
+    pipeline.decision?.topObservedSimilarity !== null &&
+    pipeline.decision?.topObservedSimilarity !== undefined
+      ? `${(pipeline.decision.topObservedSimilarity * 100).toFixed(1)}%`
+      : null;
+
+  const isTopMatchUnassignedAboveThreshold = Boolean(
+    pipeline.decision &&
+      !pipeline.decision.qualifyingMatch &&
+      pipeline.decision.topMatch &&
+      pipeline.decision.topMatch.cluster_id === null &&
+      pipeline.decision.topObservedSimilarity !== null &&
+      pipeline.decision.topObservedSimilarity >= pipeline.decision.threshold
+  );
+
+  const isTopMatchAboveThresholdWithoutCluster = Boolean(
+    pipeline.decision &&
+      !pipeline.decision.qualifyingMatch &&
+      pipeline.decision.topObservedSimilarity !== null &&
+      pipeline.decision.topObservedSimilarity >= pipeline.decision.threshold
+  );
+
   const districtOptions = useMemo(
     () =>
       Array.from(
@@ -563,16 +585,27 @@ export function IntakeSimulatorTab({
                 ) : (
                   <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                    <span>
-                      No qualifying cluster match found. Highest semantic
-                      similarity was{' '}
-                      <strong>
-                        {pipeline.decision.topObservedSimilarity !== null
-                          ? `${(pipeline.decision.topObservedSimilarity * 100).toFixed(1)}%`
-                          : 'none'}
-                      </strong>
-                      , below the {thresholdPctLabel} threshold.
-                    </span>
+                    {isTopMatchUnassignedAboveThreshold && topSimilarityPct ? (
+                      <span>
+                        Top match (<strong>{topSimilarityPct}</strong>) is an
+                        unassigned ticket not yet linked to a verified cluster;
+                        saving as Unassigned / Pending Review.
+                      </span>
+                    ) : isTopMatchAboveThresholdWithoutCluster &&
+                      topSimilarityPct ? (
+                      <span>
+                        Top match (<strong>{topSimilarityPct}</strong>) is not
+                        linked to an active verified cluster; saving as
+                        Unassigned / Pending Review.
+                      </span>
+                    ) : (
+                      <span>
+                        No qualifying cluster match found. Highest semantic
+                        similarity was{' '}
+                        <strong>{topSimilarityPct ?? 'none'}</strong>, below
+                        the {thresholdPctLabel} threshold.
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -676,20 +709,38 @@ export function IntakeSimulatorTab({
                     </span>{' '}
                     — Unassigned / Pending Review
                   </div>
-                  <p>
-                    Saved as Unassigned / Pending Review (
-                    <code className="rounded bg-amber-100 px-1 font-mono">
-                      cluster_id = null
-                    </code>
-                    ). Highest semantic similarity was{' '}
-                    <strong>
-                      {pipeline.decision.topObservedSimilarity !== null
-                        ? `${(pipeline.decision.topObservedSimilarity * 100).toFixed(1)}%`
-                        : 'none'}
-                    </strong>
-                    , below the {thresholdPctLabel} threshold—no root cause was
-                    fabricated.
-                  </p>
+                  {isTopMatchUnassignedAboveThreshold && topSimilarityPct ? (
+                    <p>
+                      Saved as Unassigned / Pending Review (
+                      <code className="rounded bg-amber-100 px-1 font-mono">
+                        cluster_id = null
+                      </code>
+                      ). Top match (<strong>{topSimilarityPct}</strong>) is an
+                      unassigned ticket not yet linked to a verified cluster—no
+                      root cause was fabricated.
+                    </p>
+                  ) : isTopMatchAboveThresholdWithoutCluster &&
+                    topSimilarityPct ? (
+                    <p>
+                      Saved as Unassigned / Pending Review (
+                      <code className="rounded bg-amber-100 px-1 font-mono">
+                        cluster_id = null
+                      </code>
+                      ). Top match (<strong>{topSimilarityPct}</strong>) is not
+                      linked to an active verified cluster—no root cause was
+                      fabricated.
+                    </p>
+                  ) : (
+                    <p>
+                      Saved as Unassigned / Pending Review (
+                      <code className="rounded bg-amber-100 px-1 font-mono">
+                        cluster_id = null
+                      </code>
+                      ). Highest semantic similarity was{' '}
+                      <strong>{topSimilarityPct ?? 'none'}</strong>, below the{' '}
+                      {thresholdPctLabel} threshold—no root cause was fabricated.
+                    </p>
+                  )}
                   <p className="text-amber-900">
                     Audit event{' '}
                     <code className="font-mono">queued_unassigned_review</code>{' '}

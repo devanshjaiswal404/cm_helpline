@@ -371,7 +371,17 @@ BEGIN
   END;
 
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-  VALUES (p_cluster_id, v_actor_id, v_actor_role, 'root_cause_' || p_review_status, to_jsonb(v_details));
+  VALUES (
+    p_cluster_id,
+    v_actor_id,
+    v_actor_role,
+    'root_cause_' || p_review_status,
+    jsonb_build_object(
+      'summary', v_details,
+      'review_status', p_review_status,
+      'rationale', v_clean_rationale
+    )
+  );
 
   RETURN p_cluster_id;
 END;
@@ -463,7 +473,18 @@ BEGIN
     END IF;
 
     INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-    VALUES (p_cluster_id, v_actor_id, v_actor_role, 'intervention_created', to_jsonb(v_details));
+    VALUES (
+      p_cluster_id,
+      v_actor_id,
+      v_actor_role,
+      'intervention_created',
+      jsonb_build_object(
+        'summary', v_details,
+        'intervention_id', v_saved_id,
+        'status', v_norm_status,
+        'department', btrim(p_department)
+      )
+    );
   ELSE
     SELECT cluster_id, action_title, status, started_at, completed_at
     INTO v_existing_cluster_id, v_existing_title, v_prev_status, v_existing_started_at, v_existing_completed_at
@@ -508,7 +529,18 @@ BEGIN
     END IF;
 
     INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-    VALUES (v_existing_cluster_id, v_actor_id, v_actor_role, 'intervention_updated', to_jsonb(v_details));
+    VALUES (
+      v_existing_cluster_id,
+      v_actor_id,
+      v_actor_role,
+      'intervention_updated',
+      jsonb_build_object(
+        'summary', v_details,
+        'intervention_id', v_saved_id,
+        'previous_status', upper(v_prev_status),
+        'status', v_norm_status
+      )
+    );
   END IF;
 
   RETURN v_saved_id;
@@ -602,7 +634,8 @@ BEGIN
     v_linked_count,
     COALESCE(v_ticket_codes, 'none'),
     CASE
-      WHEN p_mean_similarity IS NOT NULL THEN format(' with %.1f%% mean similarity', p_mean_similarity * 100)
+      WHEN p_mean_similarity IS NOT NULL THEN
+        format(' with %s%% mean similarity', round((p_mean_similarity * 100)::numeric, 1)::text)
       ELSE ''
     END
   );
@@ -612,7 +645,18 @@ BEGIN
   END IF;
 
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-  VALUES (v_new_cluster_id, v_actor_id, v_actor_role, v_action_type, to_jsonb(v_details));
+  VALUES (
+    v_new_cluster_id,
+    v_actor_id,
+    v_actor_role,
+    v_action_type,
+    jsonb_build_object(
+      'summary', v_details,
+      'linked_count', v_linked_count,
+      'mean_similarity', p_mean_similarity,
+      'modified', COALESCE(p_modified, false)
+    )
+  );
 
   RETURN v_new_cluster_id;
 END;
@@ -633,6 +677,7 @@ DECLARE
   v_actor_role text;
   v_ticket_codes text;
   v_reason text;
+  v_details text;
   v_audit_id uuid;
 BEGIN
   v_actor_id := (SELECT auth.uid());
@@ -649,19 +694,23 @@ BEGIN
 
   v_reason := COALESCE(NULLIF(btrim(COALESCE(p_rationale, '')), ''), 'Insufficient field corroboration');
 
+  v_details := format(
+    'Rejected AI root-cause hypothesis "%s" for unassigned tickets [%s]. Reason: %s. Grievances remain unassigned.',
+    btrim(p_hypothesis_title),
+    COALESCE(v_ticket_codes, 'none'),
+    v_reason
+  );
+
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
   VALUES (
     NULL,
     v_actor_id,
     v_actor_role,
     'discovery_hypothesis_rejected',
-    to_jsonb(
-      format(
-        'Rejected AI root-cause hypothesis "%s" for unassigned tickets [%s]. Reason: %s. Grievances remain unassigned.',
-        btrim(p_hypothesis_title),
-        COALESCE(v_ticket_codes, 'none'),
-        v_reason
-      )
+    jsonb_build_object(
+      'summary', v_details,
+      'hypothesis_title', btrim(p_hypothesis_title),
+      'reason', v_reason
     )
   )
   RETURNING id INTO v_audit_id;
@@ -748,8 +797,12 @@ BEGIN
     v_details := format(
       'Queued ticket %s (%s, %s, %s) as unassigned pending review (cluster_id = null); top semantic similarity: %s vs %s%% threshold. Redacted %s PII token(s).',
       btrim(p_ticket_code), p_language, p_department, p_district,
-      CASE WHEN p_similarity IS NOT NULL THEN format('%.1f%%', p_similarity * 100) ELSE 'none' END,
-      COALESCE(to_char(COALESCE(p_threshold, 0.75) * 100, 'FM990'), '75'),
+      CASE
+        WHEN p_similarity IS NOT NULL THEN
+          format('%s%%', round((p_similarity * 100)::numeric, 1)::text)
+        ELSE 'none'
+      END,
+      COALESCE(round((COALESCE(p_threshold, 0.75) * 100)::numeric, 0)::text, '75'),
       COALESCE(p_redacted_count, 0)
     );
   END IF;
@@ -759,7 +812,19 @@ BEGIN
   END IF;
 
   INSERT INTO public.audit_logs (cluster_id, actor_id, actor_role, action_type, details)
-  VALUES (p_cluster_id, v_actor_id, v_actor_role, v_action_type, to_jsonb(v_details));
+  VALUES (
+    p_cluster_id,
+    v_actor_id,
+    v_actor_role,
+    v_action_type,
+    jsonb_build_object(
+      'summary', v_details,
+      'ticket_code', btrim(p_ticket_code),
+      'similarity', p_similarity,
+      'threshold', p_threshold,
+      'redacted_count', COALESCE(p_redacted_count, 0)
+    )
+  );
 
   RETURN v_new_grievance_id;
 END;
