@@ -1,4 +1,5 @@
 import { redactPII } from './privacy';
+import { supabase } from './supabase';
 
 export interface GrievanceAnalysis {
   language: string;
@@ -56,10 +57,21 @@ interface GeminiDiscoverResponse {
 async function postGeminiProxy<T extends { error?: string }>(
   payload: Record<string, unknown>
 ): Promise<T> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error(
+      'Authentication required: please sign in before calling Gemini services.'
+    );
+  }
+
   const response = await fetch('/api/gemini', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
     },
     body: JSON.stringify(payload),
   });

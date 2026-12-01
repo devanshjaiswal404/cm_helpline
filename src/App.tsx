@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Activity,
@@ -6,6 +6,7 @@ import {
   BarChart3,
   CheckCircle2,
   Layers,
+  Loader2,
   LogOut,
   Map as MapIcon,
   Menu,
@@ -17,13 +18,14 @@ import {
   X,
 } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
-import { IntakeSimulatorTab } from './components/IntakeSimulatorTab';
-import { OverviewTab } from './components/OverviewTab';
-import { PilotAuditTab } from './components/PilotAuditTab';
-import { WorkspaceTab } from './components/WorkspaceTab';
 import { useAuth } from './hooks/useAuth';
 import { useDashboardData } from './hooks/useDashboardData';
 import type { UserProfile, UserRole } from './types';
+
+const OverviewTab = lazy(() => import('./components/OverviewTab'));
+const WorkspaceTab = lazy(() => import('./components/WorkspaceTab'));
+const IntakeSimulatorTab = lazy(() => import('./components/IntakeSimulatorTab'));
+const PilotAuditTab = lazy(() => import('./components/PilotAuditTab'));
 
 export type { UserRole };
 export type TabId = 'overview' | 'workspace' | 'simulator' | 'metrics';
@@ -288,49 +290,58 @@ function AuthenticatedDashboard({
             </div>
           )}
 
-          {activeTabId === 'overview' && (
-            <OverviewTab
-              clusters={clusters}
-              grievances={grievances}
-              interventions={interventions}
-              loading={loading}
-              lastSyncedAt={lastSyncedAt}
-              onSelectCluster={handleSelectCluster}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="flex min-h-[320px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600 shadow-xs">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" />
+                <span>Loading module...</span>
+              </div>
+            }
+          >
+            {activeTabId === 'overview' && (
+              <OverviewTab
+                clusters={clusters}
+                grievances={grievances}
+                interventions={interventions}
+                loading={loading}
+                lastSyncedAt={lastSyncedAt}
+                onSelectCluster={handleSelectCluster}
+              />
+            )}
 
-          {activeTabId === 'workspace' && (
-            <WorkspaceTab
-              clusters={clusters}
-              grievances={grievances}
-              interventions={interventions}
-              selectedClusterId={selectedClusterId}
-              onSelectCluster={setSelectedClusterId}
-              actorRole={profile.role}
-              loading={loading}
-              refreshData={refreshData}
-            />
-          )}
+            {activeTabId === 'workspace' && (
+              <WorkspaceTab
+                clusters={clusters}
+                grievances={grievances}
+                interventions={interventions}
+                selectedClusterId={selectedClusterId}
+                onSelectCluster={setSelectedClusterId}
+                actorRole={profile.role}
+                loading={loading}
+                refreshData={refreshData}
+              />
+            )}
 
-          {activeTabId === 'simulator' && (
-            <IntakeSimulatorTab
-              clusters={clusters}
-              grievances={grievances}
-              actorRole={profile.role}
-              refreshData={refreshData}
-              onOpenCluster={handleSelectCluster}
-            />
-          )}
+            {activeTabId === 'simulator' && (
+              <IntakeSimulatorTab
+                clusters={clusters}
+                grievances={grievances}
+                actorRole={profile.role}
+                refreshData={refreshData}
+                onOpenCluster={handleSelectCluster}
+              />
+            )}
 
-          {activeTabId === 'metrics' && (
-            <PilotAuditTab
-              clusters={clusters}
-              grievances={grievances}
-              interventions={interventions}
-              auditLogs={auditLogs}
-              loading={loading}
-            />
-          )}
+            {activeTabId === 'metrics' && (
+              <PilotAuditTab
+                clusters={clusters}
+                grievances={grievances}
+                interventions={interventions}
+                auditLogs={auditLogs}
+                loading={loading}
+              />
+            )}
+          </Suspense>
         </main>
 
         {/* Persistent Bottom Governance Footer Banner */}

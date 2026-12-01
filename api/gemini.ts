@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 export interface GrievanceAnalysis {
@@ -470,6 +471,90 @@ Return JSON with:
   };
 }
 
+export interface GeminiHandlerConfig {
+  apiKey?: string;
+  supabaseUrl?: string;
+  supabaseKey?: string;
+}
+
+const ALLOWED_ROLES = new Set(['Department Officer', 'PSMD Analyst']);
+
+function extractBearerToken(req: IncomingMessage): string | null {
+  const header = req.headers.authorization;
+  const raw = Array.isArray(header) ? header[0] : header;
+  if (typeof raw !== 'string') return null;
+  const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
+  return match?.[1]?.trim() || null;
+}
+
+async function verifyAuthorizedCaller(
+  req: IncomingMessage,
+  supabaseUrl: string | undefined,
+  supabaseKey: string | undefined
+): Promise<{ status: number; message: string } | null> {
+  const token = extractBearerToken(req);
+  if (!token) {
+    return {
+      status: 401,
+      message: 'Unauthorized: missing Authorization Bearer token.',
+    };
+  }
+
+  if (!supabaseUrl || !supabaseKey) {
+    console.error('[api/gemini] Supabase URL/key missing for auth verification');
+    return {
+      status: 500,
+      message: 'Server configuration error: authentication service unavailable.',
+    };
+  }
+
+  try {
+    const supabaseClient = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser(token);
+
+    if (userError || !userData?.user) {
+      return {
+        status: 401,
+        message: 'Unauthorized: invalid or expired session token.',
+      };
+    }
+
+    const { data: profile, error: profileError } = await supabaseClient
+      .from('user_profiles')
+      .select('role')
+      .eq('id', userData.user.id)
+      .maybeSingle();
+
+    if (
+      profileError ||
+      !profile ||
+      typeof profile.role !== 'string' ||
+      !ALLOWED_ROLES.has(profile.role)
+    ) {
+      return {
+        status: 403,
+        message: 'Forbidden: verified officer or analyst role required.',
+      };
+    }
+
+    return null;
+  } catch (err) {
+    console.error(
+      '[api/gemini] Auth verification error:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return {
+      status: 500,
+      message: 'Authentication verification failed.',
+    };
+  }
+}
+
 /**
  * Shared Node HTTP request handler used both by the Vercel Serverless Function
  * and the Vite local dev middleware.
@@ -477,7 +562,7 @@ Return JSON with:
 export async function handleGeminiRequest(
   req: NodeRequestWithBody,
   res: ServerResponse,
-  apiKeyOverride?: string
+  configOrApiKey?: string | GeminiHandlerConfig
 ): Promise<void> {
   if (req.method !== 'POST') {
     sendJson(
@@ -486,6 +571,34 @@ export async function handleGeminiRequest(
       { error: 'Method not allowed. Use POST.' },
       { Allow: 'POST' }
     );
+    return;
+  }
+
+  const config: GeminiHandlerConfig =
+    typeof configOrApiKey === 'string'
+      ? { apiKey: configOrApiKey }
+      : (configOrApiKey ?? {});
+
+  const supabaseUrl = (
+    config.supabaseUrl ??
+    process.env.SUPABASE_URL ??
+    process.env.VITE_SUPABASE_URL
+  )?.trim();
+
+  const supabaseKey = (
+    config.supabaseKey ??
+    process.env.SUPABASE_SERVICE_ROLE_KEY ??
+    process.env.SUPABASE_ANON_KEY ??
+    process.env.VITE_SUPABASE_ANON_KEY
+  )?.trim();
+
+  const authFailure = await verifyAuthorizedCaller(
+    req,
+    supabaseUrl,
+    supabaseKey
+  );
+  if (authFailure) {
+    sendJson(res, authFailure.status, { error: authFailure.message });
     return;
   }
 
@@ -502,7 +615,7 @@ export async function handleGeminiRequest(
     return;
   }
 
-  const apiKey = (apiKeyOverride ?? process.env.GEMINI_API_KEY)?.trim();
+  const apiKey = (config.apiKey ?? process.env.GEMINI_API_KEY)?.trim();
   if (!apiKey) {
     console.error('[api/gemini] GEMINI_API_KEY is missing');
     sendJson(res, 500, {
@@ -550,5 +663,12 @@ export default async function handler(
   req: NodeRequestWithBody,
   res: ServerResponse
 ): Promise<void> {
-  await handleGeminiRequest(req, res, process.env.GEMINI_API_KEY);
+  await handleGeminiRequest(req, res, {
+    apiKey: process.env.GEMINI_API_KEY,
+    supabaseUrl: process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL,
+    supabaseKey:
+      process.env.SUPABASE_SERVICE_ROLE_KEY ??
+      process.env.SUPABASE_ANON_KEY ??
+      process.env.VITE_SUPABASE_ANON_KEY,
+  });
 }

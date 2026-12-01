@@ -283,6 +283,17 @@ export function WorkspaceTab({
 
   const handleSaveInterventionDates = async (intervention: Intervention) => {
     if (!selectedCluster || !editInterventionDraft) return;
+    const startedIso = dateInputToIso(editInterventionDraft.startedDate);
+    const completedIso = dateInputToIso(editInterventionDraft.completedDate);
+
+    if (startedIso && completedIso && Date.parse(completedIso) < Date.parse(startedIso)) {
+      setActionMessage({
+        type: 'error',
+        text: 'Completion date cannot be earlier than start date.',
+      });
+      return;
+    }
+
     setAdvancingId(intervention.id);
     setActionMessage(null);
 
@@ -297,8 +308,8 @@ export function WorkspaceTab({
           p_department: intervention.assigned_dept,
           p_status: editInterventionDraft.status,
           p_rationale: editInterventionDraft.rationale.trim() || null,
-          p_started_at: dateInputToIso(editInterventionDraft.startedDate),
-          p_completed_at: dateInputToIso(editInterventionDraft.completedDate),
+          p_started_at: startedIso,
+          p_completed_at: completedIso,
         }
       );
 
@@ -344,6 +355,17 @@ export function WorkspaceTab({
       return;
     }
 
+    const startedIso = dateInputToIso(newStartedDate);
+    const completedIso = dateInputToIso(newCompletedDate);
+
+    if (startedIso && completedIso && Date.parse(completedIso) < Date.parse(startedIso)) {
+      setActionMessage({
+        type: 'error',
+        text: 'Completion date cannot be earlier than start date.',
+      });
+      return;
+    }
+
     setSubmittingIntervention(true);
     setActionMessage(null);
 
@@ -358,8 +380,8 @@ export function WorkspaceTab({
           p_department: assignedDept,
           p_status: newStatus,
           p_rationale: null,
-          p_started_at: dateInputToIso(newStartedDate),
-          p_completed_at: dateInputToIso(newCompletedDate),
+          p_started_at: startedIso,
+          p_completed_at: completedIso,
         }
       );
 

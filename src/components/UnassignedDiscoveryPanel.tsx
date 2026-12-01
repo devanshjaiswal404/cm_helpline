@@ -48,8 +48,40 @@ interface CandidateHypothesisItem {
 interface EditDraft {
   title: string;
   rootCause: string;
+  rootCauseHi: string;
   recommendedAction: string;
   rationale: string;
+}
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+function computeObservedSpikePct(
+  grievances: Grievance[],
+  nowMs: number = Date.now()
+): number {
+  let last7 = 0;
+  let prev23 = 0;
+
+  for (const g of grievances) {
+    const createdMs = Date.parse(g.created_at);
+    if (Number.isNaN(createdMs)) continue;
+    const ageMs = Math.max(0, nowMs - createdMs);
+    if (ageMs <= SEVEN_DAYS_MS) {
+      last7 += 1;
+    } else if (ageMs <= THIRTY_DAYS_MS) {
+      prev23 += 1;
+    }
+  }
+
+  if (prev23 === 0) {
+    return 0;
+  }
+
+  const recentDailyRate = last7 / 7;
+  const baselineDailyRate = prev23 / 23;
+  const pct = ((recentDailyRate - baselineDailyRate) / baselineDailyRate) * 100;
+  return Math.max(0, Math.round(pct));
 }
 
 const DISTRICT_COORDS: Record<string, [number, number]> = {
@@ -332,6 +364,8 @@ export function UnassignedDiscoveryPanel({
         overrides?.title.trim() || hypothesis.hypothesis_title_en;
       const finalRootCauseEn =
         overrides?.rootCause.trim() || hypothesis.root_cause_hypothesis_en;
+      const finalRootCauseHi =
+        overrides?.rootCauseHi.trim() || hypothesis.root_cause_hypothesis_hi;
       const finalRecommendedAction =
         overrides?.recommendedAction.trim() || hypothesis.recommended_action_en;
       const [lat, lon] = resolveDistrictCoordinates(group.dominantDistrict);
@@ -349,6 +383,7 @@ export function UnassignedDiscoveryPanel({
           Math.round(hypothesis.confidence_score * 0.55 + group.complaintCount * 8)
         )
       );
+      const spikePct = computeObservedSpikePct(group.grievances);
       const falseClosureFlag = group.grievances.some(
         (g) =>
           g.days_to_close !== null &&
@@ -367,14 +402,14 @@ export function UnassignedDiscoveryPanel({
           p_department: group.dominantDepartment,
           p_title: finalTitle,
           p_root_cause_en: finalRootCauseEn,
-          p_root_cause_hi: hypothesis.root_cause_hypothesis_hi,
+          p_root_cause_hi: finalRootCauseHi,
           p_recommended_action: finalRecommendedAction,
           p_evidence_quotes: group.grievances
             .slice(0, 3)
             .map((g) => `[${g.ticket_code}] ${g.redacted_text}`),
           p_risk_score: riskScore,
           p_repeat_rate: repeatRate,
-          p_spike_pct: 120,
+          p_spike_pct: spikePct,
           p_false_closure_flag: falseClosureFlag,
           p_lat: lat,
           p_lon: lon,
@@ -839,6 +874,22 @@ export function UnassignedDiscoveryPanel({
                       </div>
                       <div>
                         <label className="block text-[11px] font-medium text-slate-700">
+                          Root-Cause Explanation (हिंदी)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={editDraft.rootCauseHi}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              rootCauseHi: e.target.value,
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-700">
                           Recommended Preventive Action
                         </label>
                         <textarea
@@ -967,6 +1018,7 @@ export function UnassignedDiscoveryPanel({
                           setEditDraft({
                             title: hypothesis.hypothesis_title_en,
                             rootCause: hypothesis.root_cause_hypothesis_en,
+                            rootCauseHi: hypothesis.root_cause_hypothesis_hi,
                             recommendedAction: hypothesis.recommended_action_en,
                             rationale: '',
                           });

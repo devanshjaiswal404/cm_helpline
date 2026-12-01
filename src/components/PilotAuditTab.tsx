@@ -233,7 +233,28 @@ export function PilotAuditTab({
     });
 
     try {
-      const useSupabaseClusters = telemetry.clusteredCount > 0;
+      const hasReferenceClusters =
+        clusters.some(
+          (c) =>
+            c.district.toLowerCase() === 'bhopal' &&
+            (c.department.toLowerCase().includes('phe') ||
+              c.department.toLowerCase().includes('water'))
+        ) &&
+        clusters.some(
+          (c) =>
+            c.district.toLowerCase() === 'indore' &&
+            (c.department.toLowerCase().includes('energy') ||
+              c.department.toLowerCase().includes('discom'))
+        ) &&
+        clusters.some(
+          (c) =>
+            c.district.toLowerCase() === 'ujjain' &&
+            (c.department.toLowerCase().includes('urban') ||
+              c.department.toLowerCase().includes('municipal'))
+        );
+
+      const useSupabaseClusters =
+        telemetry.clusteredCount > 0 && hasReferenceClusters;
       const linkageMode: EvaluationReport['linkageMode'] = useSupabaseClusters
         ? 'supabase_clusters'
         : 'leave_one_out_reference';

@@ -140,16 +140,13 @@ export function OverviewTab({
   );
 
   const filteredInterventions = useMemo(() => {
+    if (selectedDistrict === 'All' && selectedDepartment === 'All') {
+      return interventions;
+    }
     const clusterIds = new Set(filteredClusters.map((c) => c.id));
-    return interventions.filter((intervention) => {
-      if (clusterIds.size > 0) {
-        return clusterIds.has(intervention.cluster_id);
-      }
-      if (selectedDepartment !== 'All') {
-        return intervention.assigned_dept === selectedDepartment;
-      }
-      return selectedDistrict === 'All';
-    });
+    return interventions.filter((intervention) =>
+      clusterIds.has(intervention.cluster_id)
+    );
   }, [filteredClusters, interventions, selectedDepartment, selectedDistrict]);
 
   const kpis = useMemo(() => {

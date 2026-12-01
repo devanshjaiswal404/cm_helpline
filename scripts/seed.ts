@@ -881,7 +881,7 @@ async function main(): Promise<void> {
       cluster_id: bhopalId,
       action_title: bhopalActionTitle,
       assigned_dept: 'PHE / Water Supply',
-      status: 'in_progress',
+      status: 'IN_PROGRESS',
       officer_notes:
         'Procurement order issued for 200mm NRV booster valve; field scouring team scheduled for 05:00 AM shutdown window.',
       started_at: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString(),
@@ -895,7 +895,7 @@ async function main(): Promise<void> {
       cluster_id: indoreId,
       action_title: indoreActionTitle,
       assigned_dept: 'Energy / DISCOM',
-      status: 'planned',
+      status: 'PLANNED',
       officer_notes:
         'Substation log confirms evening peak current breach on T-74; phase transfer to Feeder-6 approved by Superintending Engineer.',
       started_at: null,

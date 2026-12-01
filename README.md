@@ -29,7 +29,7 @@ CM Helpline 181 processes high-volume citizen grievances across districts in **D
 ---
 
 ## Privacy & Governance Guardrails
-- **Local Pre-LLM PII Redaction (`src/lib/privacy.ts`):** Strips 12-digit ID numbers (`[REDACTED_ID]`), 10-digit Indian mobile numbers with optional `+91`/`0` (`[REDACTED_PHONE]`), email addresses (`[REDACTED_EMAIL]`), and `Name:` / `नाम:` patterns (`[REDACTED_NAME]`) *before* any text is sent to Gemini or saved to Supabase.
+- **Local Pre-LLM PII Redaction (`src/lib/privacy.ts`):** Normalizes Devanagari numerals (`०–९`) and strips emails (`[REDACTED_EMAIL]`), Indian government/utility IDs including 12-digit Aadhaar, PAN, Voter EPIC, and labelled Samagra/Ration/Consumer/Account numbers (`[REDACTED_ID]`), 10-digit Indian mobile numbers (`[REDACTED_PHONE]`), residential door/house/flat/plot numbers & 6-digit PIN codes (`[REDACTED_ADDRESS]`), and English/Hindi/Hinglish name & kinship labels (`[REDACTED_NAME]`) while preserving civic wards and road landmarks *before* any text is sent to Gemini or saved to Supabase. Pattern-based limitations are transparently disclosed in the UI.
 - **Advisory-Only Mandate:** Persistent governance banner across the dashboard enforces that analytics are strictly advisory—no automated adverse action is taken against complainants or officers without departmental review.
 - **Immutable Audit Trail:** Every cluster review, intervention status update, and simulated intake writes a timestamped, role-attributed record to `audit_logs`.
 
@@ -76,9 +76,11 @@ The default `npm run seed` command performs a **non-destructive idempotent upser
   ```
   This deletes **only** `is_demo = true` rows from `interventions`, `grievances`, and `clusters`, preserves all `is_demo = false` operational records and append-only `audit_logs`, restores the demo dataset, and appends a `demo_environment_reset` audit entry.
 
-### 4. Run & Build
+### 4. Run, Test & Build
 ```bash
 npm run dev     # Start local dev server
+npm test        # Run PII redaction & core logic unit tests
+npm run lint    # Run oxlint checks
 npm run build   # Type-check and create production bundle
 ```
 
@@ -86,6 +88,6 @@ npm run build   # Type-check and create production bundle
 
 ## 8–12 Week Shadow-Mode Pilot Plan
 1. **Weeks 1–2 — Data & Taxonomy:** Deploy client-side PII redaction rules, align 181 departmental taxonomy, and backfill the 768-dim `pgvector` index.
-2. **Weeks 3–6 — Historical Validation:** Benchmark classification F1 (`0.89` vs. `≥ 0.85` target), duplicate detection precision (`92.4%` vs. `≥ 90%` target), and Hindi/Hinglish root-cause synthesis accuracy.
+2. **Weeks 3–6 — Historical Validation:** Run the live labelled benchmark in **Pilot Metrics & Audit** against PRD design targets (`Macro F1 ≥ 0.85` department classification, `Macro F1 ≥ 0.80` category classification, `Precision ≥ 90.0%` semantic linkage) and audit bilingual synthesis quality.
 3. **Weeks 7–10 — Shadow-Mode Trial:** Run parallel advisory clustering across **3–5 MP districts** (e.g., Bhopal, Indore, Jabalpur, Ujjain) with Department Officers and PSMD Analysts logging review decisions.
 4. **Weeks 11–12 — Evaluation:** Measure live root-cause acceptance rate, action closure rate, repeat-complaint reduction, and false-closure containment prior to state-wide rollout sign-off.
