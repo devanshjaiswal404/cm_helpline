@@ -48,13 +48,30 @@ function sendJson(
 
 async function readJsonBody(req: NodeRequestWithBody): Promise<unknown> {
   if (req.body !== undefined) {
-    if (typeof req.body === 'string') {
+    if (Buffer.isBuffer(req.body)) {
+      const rawBufferBody = req.body.toString('utf8').trim();
+      if (!rawBufferBody) {
+        throw new BadRequestError('Request body must be a JSON object.');
+      }
       try {
-        return JSON.parse(req.body);
+        return JSON.parse(rawBufferBody);
       } catch {
         throw new BadRequestError('Invalid JSON request body.');
       }
     }
+
+    if (typeof req.body === 'string') {
+      const trimmed = req.body.trim();
+      if (!trimmed) {
+        throw new BadRequestError('Request body must be a JSON object.');
+      }
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        throw new BadRequestError('Invalid JSON request body.');
+      }
+    }
+
     return req.body;
   }
 
@@ -135,7 +152,7 @@ async function analyzeGrievance(
   redactedText: string
 ): Promise<GrievanceAnalysis> {
   const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     contents: `Analyze the following redacted MP CM Helpline 181 citizen grievance and extract structured metadata.
 Return JSON with:
 - language: detected primary language (e.g., "Hindi", "English", "Hinglish")
@@ -210,6 +227,7 @@ export async function handleGeminiRequest(
 
   const apiKey = (apiKeyOverride ?? process.env.GEMINI_API_KEY)?.trim();
   if (!apiKey) {
+    console.error('[api/gemini] GEMINI_API_KEY is missing');
     sendJson(res, 500, {
       error: 'Server configuration error: Gemini API key is not configured.',
     });
@@ -227,7 +245,11 @@ export async function handleGeminiRequest(
 
     const result = await analyzeGrievance(ai, body.text);
     sendJson(res, 200, { result });
-  } catch {
+  } catch (err) {
+    console.error(
+      '[api/gemini] Upstream error:',
+      err instanceof Error ? err.message : String(err)
+    );
     sendJson(res, 500, {
       error: 'Failed to process Gemini request.',
     });
