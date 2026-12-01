@@ -1,7 +1,30 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
-import { handleGeminiRequest, type GeminiHandlerConfig } from './api/gemini.ts';
+import {
+  handleGeminiRequest,
+  normalizeSupabaseKey,
+  normalizeSupabaseUrl,
+  type GeminiHandlerConfig,
+} from './api/gemini.ts';
+
+function resolveGeminiConfig(
+  primary: GeminiHandlerConfig,
+  fallback: Record<string, string | undefined>
+): GeminiHandlerConfig {
+  return {
+    apiKey: normalizeSupabaseKey(primary.apiKey) || normalizeSupabaseKey(fallback.GEMINI_API_KEY),
+    supabaseUrl:
+      normalizeSupabaseUrl(primary.supabaseUrl) ||
+      normalizeSupabaseUrl(fallback.SUPABASE_URL) ||
+      normalizeSupabaseUrl(fallback.VITE_SUPABASE_URL),
+    supabaseKey:
+      normalizeSupabaseKey(primary.supabaseKey) ||
+      normalizeSupabaseKey(fallback.SUPABASE_SERVICE_ROLE_KEY) ||
+      normalizeSupabaseKey(fallback.SUPABASE_ANON_KEY) ||
+      normalizeSupabaseKey(fallback.VITE_SUPABASE_ANON_KEY),
+  };
+}
 
 function geminiDevMiddleware(config: GeminiHandlerConfig): Plugin {
   return {
@@ -12,18 +35,7 @@ function geminiDevMiddleware(config: GeminiHandlerConfig): Plugin {
           next();
           return;
         }
-        void handleGeminiRequest(req, res, {
-          apiKey: config.apiKey || process.env.GEMINI_API_KEY,
-          supabaseUrl:
-            config.supabaseUrl ||
-            process.env.SUPABASE_URL ||
-            process.env.VITE_SUPABASE_URL,
-          supabaseKey:
-            config.supabaseKey ||
-            process.env.SUPABASE_SERVICE_ROLE_KEY ||
-            process.env.SUPABASE_ANON_KEY ||
-            process.env.VITE_SUPABASE_ANON_KEY,
-        });
+        void handleGeminiRequest(req, res, resolveGeminiConfig(config, process.env));
       });
     },
   };
@@ -37,14 +49,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      geminiDevMiddleware({
-        apiKey: serverEnv.GEMINI_API_KEY,
-        supabaseUrl: serverEnv.SUPABASE_URL || serverEnv.VITE_SUPABASE_URL,
-        supabaseKey:
-          serverEnv.SUPABASE_SERVICE_ROLE_KEY ||
-          serverEnv.SUPABASE_ANON_KEY ||
-          serverEnv.VITE_SUPABASE_ANON_KEY,
-      }),
+      geminiDevMiddleware(resolveGeminiConfig({}, serverEnv)),
     ],
   };
 });

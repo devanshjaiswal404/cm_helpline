@@ -479,13 +479,33 @@ export interface GeminiHandlerConfig {
 
 const ALLOWED_ROLES = new Set(['Department Officer', 'PSMD Analyst']);
 
-function pickTrimmedEnv(
+export function normalizeSupabaseKey(rawKey?: string): string | undefined {
+  const cleaned = rawKey
+    ?.trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+  return cleaned || undefined;
+}
+
+export function normalizeSupabaseUrl(rawUrl?: string): string | undefined {
+  const cleaned = rawUrl
+    ?.trim()
+    .replace(/^["']|["']$/g, '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/(auth|rest)\/v1$/i, '')
+    .replace(/\/+$/, '');
+  return cleaned || undefined;
+}
+
+function pickNormalizedEnv(
+  normalizer: (val?: string) => string | undefined,
   ...values: Array<string | undefined>
 ): string | undefined {
   for (const value of values) {
-    const trimmed = value?.trim();
-    if (trimmed) {
-      return trimmed;
+    const cleaned = normalizer(value);
+    if (cleaned) {
+      return cleaned;
     }
   }
   return undefined;
@@ -512,8 +532,8 @@ async function verifyAuthorizedCaller(
     };
   }
 
-  const cleanUrl = supabaseUrl?.trim();
-  const cleanKey = supabaseKey?.trim();
+  const cleanUrl = normalizeSupabaseUrl(supabaseUrl);
+  const cleanKey = normalizeSupabaseKey(supabaseKey);
 
   if (!cleanUrl || !cleanKey) {
     console.error('[api/gemini] Supabase URL/key missing for auth verification');
@@ -594,13 +614,15 @@ export async function handleGeminiRequest(
       ? { apiKey: configOrApiKey }
       : (configOrApiKey ?? {});
 
-  const supabaseUrl = pickTrimmedEnv(
+  const supabaseUrl = pickNormalizedEnv(
+    normalizeSupabaseUrl,
     config.supabaseUrl,
     process.env.SUPABASE_URL,
     process.env.VITE_SUPABASE_URL
   );
 
-  const supabaseKey = pickTrimmedEnv(
+  const supabaseKey = pickNormalizedEnv(
+    normalizeSupabaseKey,
     config.supabaseKey,
     process.env.SUPABASE_SERVICE_ROLE_KEY,
     process.env.SUPABASE_ANON_KEY,
@@ -630,7 +652,11 @@ export async function handleGeminiRequest(
     return;
   }
 
-  const apiKey = pickTrimmedEnv(config.apiKey, process.env.GEMINI_API_KEY);
+  const apiKey = pickNormalizedEnv(
+    normalizeSupabaseKey,
+    config.apiKey,
+    process.env.GEMINI_API_KEY
+  );
   if (!apiKey) {
     console.error('[api/gemini] GEMINI_API_KEY is missing');
     sendJson(res, 500, {
@@ -679,12 +705,14 @@ export default async function handler(
   res: ServerResponse
 ): Promise<void> {
   await handleGeminiRequest(req, res, {
-    apiKey: pickTrimmedEnv(process.env.GEMINI_API_KEY),
-    supabaseUrl: pickTrimmedEnv(
+    apiKey: pickNormalizedEnv(normalizeSupabaseKey, process.env.GEMINI_API_KEY),
+    supabaseUrl: pickNormalizedEnv(
+      normalizeSupabaseUrl,
       process.env.SUPABASE_URL,
       process.env.VITE_SUPABASE_URL
     ),
-    supabaseKey: pickTrimmedEnv(
+    supabaseKey: pickNormalizedEnv(
+      normalizeSupabaseKey,
       process.env.SUPABASE_SERVICE_ROLE_KEY,
       process.env.SUPABASE_ANON_KEY,
       process.env.VITE_SUPABASE_ANON_KEY

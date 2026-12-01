@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleGeminiRequest } from '../api/gemini.ts';
+import {
+  handleGeminiRequest,
+  normalizeSupabaseKey,
+  normalizeSupabaseUrl,
+} from '../api/gemini.ts';
 import { discoverUnassignedCandidateGroups } from '../src/lib/discovery.ts';
 import {
   canonicalizeCategory,
@@ -209,6 +213,19 @@ runTest('5. evaluation metrics and canonicalizers compute exact Precision/Recall
   assert.equal(link.fn, 0);
   assert.equal(link.precision, 0.5);
   assert.equal(link.recall, 1);
+});
+
+runTest('7. normalizeSupabaseUrl and normalizeSupabaseKey strip quotes, slashes, and /auth/v1 or /rest/v1 suffixes', () => {
+  assert.equal(
+    normalizeSupabaseUrl('  "https://abcxyz.supabase.co/auth/v1/" \n '),
+    'https://abcxyz.supabase.co'
+  );
+  assert.equal(
+    normalizeSupabaseUrl("'https://abcxyz.supabase.co/rest/v1'"),
+    'https://abcxyz.supabase.co'
+  );
+  assert.equal(normalizeSupabaseKey('  "sb_publishable_key\n"  '), 'sb_publishable_key');
+  assert.equal(normalizeSupabaseUrl('   '), undefined);
 });
 
 async function runAsyncTests(): Promise<void> {
