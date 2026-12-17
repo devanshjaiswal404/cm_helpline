@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
 import {
-  Activity,
-  AlertOctagon,
   ArrowUpRight,
   Filter,
-  Flame,
-  Layers,
   MapPin,
-  Repeat,
   RotateCcw,
-  ShieldAlert,
-  TrendingUp,
 } from 'lucide-react';
 import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet';
 import {
@@ -253,11 +246,65 @@ export function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {/* Filters Bar */}
-      <section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Filter className="h-4 w-4 text-indigo-600" />
-          <span>Jurisdiction & Department Filters</span>
+      {/* 4-Column Flat Hairline Stat Row */}
+      <section
+        aria-label="Key telemetry indicators"
+        className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4"
+      >
+        <div className="p-6">
+          <div className="text-3xl font-semibold tracking-tight text-slate-900">
+            {loading ? '—' : kpis.totalGrievances}
+          </div>
+          <div className="mt-1 text-xs font-medium text-slate-700">
+            Total Grievances
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            {kpis.reopenedTickets} reopened • {kpis.unassignedTickets} unassigned
+          </div>
+        </div>
+
+        <div className="p-6 sm:border-t sm:border-slate-200 xl:border-t-0">
+          <div className="text-3xl font-semibold tracking-tight text-slate-900">
+            {loading ? '—' : `${kpis.avgRepeatRate.toFixed(1)}%`}
+          </div>
+          <div className="mt-1 text-xs font-medium text-slate-700">
+            Avg Repeat-Complaint Rate
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            Cluster repeat incidence
+          </div>
+        </div>
+
+        <div className="p-6 sm:border-t sm:border-slate-200 xl:border-t-0">
+          <div className="text-3xl font-semibold tracking-tight text-slate-900">
+            {loading ? '—' : kpis.activeClusters}
+          </div>
+          <div className="mt-1 text-xs font-medium text-slate-700">
+            Active Root-Cause Clusters
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            {kpis.forceClosureCount} force-closure signal{kpis.forceClosureCount === 1 ? '' : 's'}
+          </div>
+        </div>
+
+        <div className="p-6 sm:border-t sm:border-slate-200 xl:border-t-0">
+          <div className="text-3xl font-semibold tracking-tight text-slate-900">
+            {loading ? '—' : kpis.totalInterventions}
+          </div>
+          <div className="mt-1 text-xs font-medium text-slate-700">
+            Preventive Interventions
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            {kpis.inProgressInterventions} in progress
+          </div>
+        </div>
+      </section>
+
+      {/* Crisp Filter Bar */}
+      <section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-700">
+          <Filter className="h-4 w-4 text-slate-500" aria-hidden="true" />
+          <span>Jurisdiction &amp; Department Filters</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -272,7 +319,7 @@ export function OverviewTab({
               id="overview-district-filter"
               value={selectedDistrict}
               onChange={(e) => setSelectedDistrict(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
             >
               {districtOptions.map((district) => (
                 <option key={district} value={district}>
@@ -293,7 +340,7 @@ export function OverviewTab({
               id="overview-dept-filter"
               value={selectedDepartment}
               onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
             >
               {departmentOptions.map((dept) => (
                 <option key={dept} value={dept}>
@@ -308,7 +355,7 @@ export function OverviewTab({
               type="button"
               onClick={handleResetFilters}
               aria-label="Reset jurisdiction and department filters"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset</span>
@@ -317,113 +364,34 @@ export function OverviewTab({
         </div>
       </section>
 
-      {/* 4 Live KPI Cards */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Total Grievances
-            </span>
-            <span className="rounded-lg border border-sky-100 bg-sky-50 p-2 text-sky-600">
-              <Activity className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-bold tracking-tight text-slate-900">
-              {loading ? '—' : kpis.totalGrievances}
-            </span>
-            <span className="text-xs text-slate-500">
-              {kpis.reopenedTickets} reopened • {kpis.unassignedTickets} unassigned
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Avg Repeat-Complaint Rate
-            </span>
-            <span className="rounded-lg border border-amber-100 bg-amber-50 p-2 text-amber-600">
-              <Repeat className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-bold tracking-tight text-slate-900">
-              {loading ? '—' : `${kpis.avgRepeatRate.toFixed(1)}%`}
-            </span>
-            <span className="text-xs text-slate-500">repeat incidence</span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Active Root-Cause Clusters
-            </span>
-            <span className="rounded-lg border border-rose-100 bg-rose-50 p-2 text-rose-600">
-              <Layers className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline justify-between gap-2">
-            <span className="text-3xl font-bold tracking-tight text-slate-900">
-              {loading ? '—' : kpis.activeClusters}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200">
-              <ShieldAlert className="h-3 w-3" />
-              {kpis.forceClosureCount} Force-Closure
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Preventive Interventions Tracked
-            </span>
-            <span className="rounded-lg border border-emerald-100 bg-emerald-50 p-2 text-emerald-600">
-              <TrendingUp className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-bold tracking-tight text-slate-900">
-              {loading ? '—' : kpis.totalInterventions}
-            </span>
-            <span className="text-xs text-slate-500">
-              {kpis.inProgressInterventions} in progress
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* Main Split: Leaflet Command Map (left 7 cols) + Emerging Alerts & Chart (right 5 cols) */}
+      {/* Main Split: Leaflet Command Map (left 7 cols) + Cluster List & Chart (right 5 cols) */}
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Interactive Leaflet Map */}
-        <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-7">
+        <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-6 xl:col-span-7">
           <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-indigo-600" />
-                <h3 className="text-base font-semibold text-slate-900">
-                  Madhya Pradesh Hotspot Command Map
-                </h3>
+                <MapPin className="h-4 w-4 text-slate-700" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-slate-900">
+                  Madhya Pradesh Hotspot Map
+                </h2>
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                Circle size reflects risk score. Click any cluster marker to open
-                its Root-Cause Workspace.
+                Circle size reflects risk score. Click any marker to open its workspace.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                <span className="h-2 w-2 rounded-full bg-red-500" />
                 Risk &ge; 85 / Force-Closure
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
                 Risk 70–84
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+                <span className="h-2 w-2 rounded-full bg-blue-500" />
                 Risk &lt; 70
               </span>
             </div>
@@ -475,11 +443,11 @@ export function OverviewTab({
                           <div className="text-slate-700">{cluster.title}</div>
                           <div className="flex items-center justify-between gap-3 pt-1 text-[11px] font-medium text-slate-600">
                             <span>Repeat: {cluster.repeat_rate}%</span>
-                            <span className="text-rose-700">
+                            <span className="text-red-700">
                               Spike: +{cluster.spike_pct}%
                             </span>
                           </div>
-                          <div className="pt-0.5 text-[10px] font-medium text-indigo-700">
+                          <div className="pt-0.5 text-[10px] font-medium text-blue-600">
                             Click marker to inspect in Workspace
                           </div>
                         </div>
@@ -490,8 +458,8 @@ export function OverviewTab({
             </MapContainer>
 
             {!loading && filteredClusters.length === 0 && (
-              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-900/10 backdrop-blur-[1px]">
-                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-700 shadow-sm">
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-900/5">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-700">
                   No root-cause clusters match the selected filters.
                 </div>
               </div>
@@ -499,19 +467,16 @@ export function OverviewTab({
           </div>
         </div>
 
-        {/* Right Sidebar: Emerging Trend Alerts + Volume Comparison Chart */}
+        {/* Right Column: Cluster Alerts + Volume Comparison Chart */}
         <div className="flex flex-col gap-6 xl:col-span-5">
           {/* Emerging Trend Alerts */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Flame className="h-4 w-4 text-rose-600" />
-                <h3 className="text-base font-semibold text-slate-900">
-                  Emerging Trend Alerts
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-500">
-                Sorted by 7-day spike %
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">
+                Emerging Trend Alerts
+              </h2>
+              <span className="text-xs text-slate-500">
+                Sorted by 7-day spike
               </span>
             </div>
 
@@ -529,62 +494,58 @@ export function OverviewTab({
                 No trend alerts for current filter selection.
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {sortedTrendAlerts.map((cluster) => {
-                  const style = getClusterRiskStyle(cluster);
-                  return (
-                    <button
-                      key={cluster.id}
-                      type="button"
-                      onClick={() => onSelectCluster(cluster.id)}
-                      aria-label={`Inspect ${cluster.district} ${cluster.block_ward}: ${cluster.title}`}
-                      className="group flex w-full items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-left transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-1.5 py-0.5 text-[11px] font-bold text-rose-800">
-                            +{cluster.spike_pct}% 7-day spike
+              <div className="divide-y divide-slate-200 border-t border-slate-200">
+                {sortedTrendAlerts.map((cluster) => (
+                  <button
+                    key={cluster.id}
+                    type="button"
+                    onClick={() => onSelectCluster(cluster.id)}
+                    aria-label={`Inspect ${cluster.district} ${cluster.block_ward}: ${cluster.title}`}
+                    className="group flex w-full items-start justify-between gap-3 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-900">
+                          {cluster.district} — {cluster.block_ward}
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                          +{cluster.spike_pct}% spike
+                        </span>
+                        {cluster.false_closure_flag && (
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                            Force-Closure
                           </span>
-                          <span className="text-xs font-semibold text-slate-900">
-                            — {cluster.district} {cluster.block_ward}
-                          </span>
-                        </div>
-                        <p className="mt-1 truncate text-xs text-slate-600">
-                          {cluster.title}
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                          <span>{cluster.department}</span>
-                          <span>•</span>
-                          <span>Risk {cluster.risk_score}</span>
-                          <span>•</span>
-                          <span>Repeat {cluster.repeat_rate}%</span>
-                          {cluster.false_closure_flag && (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${style.badgeClass}`}
-                            >
-                              <AlertOctagon className="h-2.5 w-2.5" />
-                              Force-Closure
-                            </span>
-                          )}
-                        </div>
+                        )}
                       </div>
-                      <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600" />
-                    </button>
-                  );
-                })}
+                      <p className="mt-1 truncate text-xs text-slate-600">
+                        {cluster.title}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        <span>{cluster.department}</span>
+                        <span>•</span>
+                        <span>Risk {cluster.risk_score}</span>
+                        <span>•</span>
+                        <span>Repeat {cluster.repeat_rate}%</span>
+                      </div>
+                    </div>
+                    <ArrowUpRight
+                      className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-colors group-hover:text-blue-600"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
           {/* 23-day vs Last-7-day Volume Comparison Chart */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-6">
             <div className="mb-3">
-              <h3 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-slate-900">
                 District Grievance Surge (Prev 23d vs Last 7d)
-              </h3>
+              </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Complaint intake shift comparing baseline 23-day window to the
-                most recent 7 days.
+                Complaint intake shift comparing baseline 23-day window to the most recent 7 days.
               </p>
             </div>
 
@@ -622,7 +583,7 @@ export function OverviewTab({
                   <Bar
                     dataKey="last7Days"
                     name="Last 7 Days"
-                    fill="#4f46e5"
+                    fill="#2563eb"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>

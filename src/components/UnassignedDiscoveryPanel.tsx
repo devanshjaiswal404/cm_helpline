@@ -5,16 +5,11 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Compass,
   Edit3,
-  FileSearch,
-  FlaskConical,
   Info,
   Languages,
   Loader2,
-  PlusCircle,
   ShieldAlert,
-  Sparkles,
   XCircle,
 } from 'lucide-react';
 import {
@@ -466,25 +461,24 @@ export function UnassignedDiscoveryPanel({
     analysisResult !== null && candidates.length === 0 && !discovering;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+    <section className="rounded-xl border border-slate-200 bg-white p-6">
       {/* Header Row */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Compass className="h-4 w-4 text-indigo-600" />
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-semibold text-slate-900">
               Unassigned Grievance Discovery
             </h2>
-            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              {unassignedGrievances.length} unassigned (cluster_id = null)
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+              {unassignedGrievances.length} unassigned
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Groups unassigned grievances via pairwise cosine similarity (&ge;{' '}
+            Groups unassigned grievances via cosine similarity (&ge;{' '}
             {Math.round(DISCOVERY_SIMILARITY_THRESHOLD * 100)}%, min 2
             complaints, &ge;{' '}
             {Math.round(DISCOVERY_SUFFICIENCY_MIN_SIMILARITY * 100)}% coherence)
-            and generates an unverified AI hypothesis for officer review.
+            to draft an unverified hypothesis for review.
           </p>
         </div>
 
@@ -494,12 +488,10 @@ export function UnassignedDiscoveryPanel({
             disabled={loadingSamples || discovering}
             onClick={() => void handleLoadDemoSamples()}
             title="Demo intake helper: runs real client-side PII redaction, /api/gemini embedding, and Supabase insert with cluster_id = null"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loadingSamples ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-            ) : (
-              <PlusCircle className="h-3.5 w-3.5 text-indigo-600" />
+            {loadingSamples && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" aria-hidden="true" />
             )}
             <span>
               {loadingSamples
@@ -512,12 +504,10 @@ export function UnassignedDiscoveryPanel({
             type="button"
             disabled={discovering || loadingSamples}
             onClick={() => void handleRunDiscovery()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {discovering ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FlaskConical className="h-3.5 w-3.5" />
+            {discovering && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             )}
             <span>
               {discovering ? 'Running Discovery...' : 'Run Pattern Discovery'}
@@ -525,14 +515,6 @@ export function UnassignedDiscoveryPanel({
           </button>
         </div>
       </div>
-
-      <p className="mt-2 text-[11px] text-slate-500">
-        Demo intake helper note: &ldquo;Load 3 Related Unassigned Sample
-        Complaints&rdquo; executes the real client-side PII redaction &rarr;{' '}
-        <code className="rounded bg-slate-100 px-1">/api/gemini</code>{' '}
-        embedding &rarr; Supabase insert pipeline (Gwalior PWD culvert/pothole
-        complaints) so multi-complaint discovery can be tested in one click.
-      </p>
 
       {bannerMessage && (
         <div
@@ -542,16 +524,16 @@ export function UnassignedDiscoveryPanel({
             bannerMessage.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
               : bannerMessage.type === 'error'
-                ? 'border-rose-200 bg-rose-50 text-rose-900'
-                : 'border-sky-200 bg-sky-50 text-sky-900'
+                ? 'border-red-200 bg-red-50 text-red-900'
+                : 'border-slate-200 bg-slate-50 text-slate-800'
           }`}
         >
           {bannerMessage.type === 'success' ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
           ) : bannerMessage.type === 'error' ? (
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
           ) : (
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
           )}
           <span>{bannerMessage.text}</span>
         </div>
@@ -559,9 +541,9 @@ export function UnassignedDiscoveryPanel({
 
       {/* Insufficient Evidence State */}
       {showInsufficientState && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
             <div className="flex-1 space-y-2">
               <div className="text-sm font-semibold text-amber-950">
                 Insufficient evidence — No root-cause hypothesis generated
@@ -579,9 +561,9 @@ export function UnassignedDiscoveryPanel({
                   {analysisResult.insufficientGroups.map((grp) => (
                     <div
                       key={grp.groupId}
-                      className="rounded-lg border border-amber-200/80 bg-white p-3 text-xs"
+                      className="rounded-lg border border-amber-200 bg-white p-3 text-xs"
                     >
-                      <div className="font-semibold text-slate-900">
+                      <div className="font-medium text-slate-900">
                         {grp.insufficiencyReason}
                       </div>
                       <div className="mt-2 space-y-1.5">
@@ -604,7 +586,7 @@ export function UnassignedDiscoveryPanel({
 
               {analysisResult.missingEmbeddingTickets.length > 0 && (
                 <div className="rounded-lg border border-amber-200 bg-white p-3 text-xs text-slate-700">
-                  <span className="font-semibold">
+                  <span className="font-medium">
                     Missing 768-dim embeddings:
                   </span>{' '}
                   {analysisResult.missingEmbeddingTickets
@@ -619,7 +601,7 @@ export function UnassignedDiscoveryPanel({
 
       {/* Candidate Hypothesis Cards */}
       {candidates.length > 0 && (
-        <div className="mt-5 space-y-5">
+        <div className="mt-6 space-y-4">
           {candidates.map((item) => {
             const { group, hypothesis } = item;
             const activeLang = cardLang[group.groupId] ?? 'en';
@@ -631,18 +613,18 @@ export function UnassignedDiscoveryPanel({
             return (
               <div
                 key={group.groupId}
-                className="rounded-xl border-2 border-indigo-200 bg-slate-50/50 p-5"
+                className="rounded-xl border border-slate-200 bg-slate-50/40 p-6"
               >
                 {/* Unverified AI Banner + Bilingual Toggle */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold tracking-wide text-amber-900 ring-1 ring-amber-300">
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                       UNVERIFIED AI HYPOTHESIS — REQUIRES OFFICER REVIEW
                     </span>
 
                     <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${getConfidenceBadgeClass(
+                      className={`inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-medium ring-1 ${getConfidenceBadgeClass(
                         hypothesis.confidence_level
                       )}`}
                     >
@@ -666,7 +648,7 @@ export function UnassignedDiscoveryPanel({
                           [group.groupId]: 'en',
                         }))
                       }
-                      className={`rounded-md px-2 py-0.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`rounded-md px-2 py-0.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                         activeLang === 'en'
                           ? 'bg-slate-900 text-white'
                           : 'text-slate-600 hover:text-slate-900'
@@ -683,7 +665,7 @@ export function UnassignedDiscoveryPanel({
                           [group.groupId]: 'hi',
                         }))
                       }
-                      className={`rounded-md px-2 py-0.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`rounded-md px-2 py-0.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                         activeLang === 'hi'
                           ? 'bg-slate-900 text-white'
                           : 'text-slate-600 hover:text-slate-900'
@@ -695,38 +677,38 @@ export function UnassignedDiscoveryPanel({
                 </div>
 
                 {/* Hypothesis Title & Body */}
-                <div className="mt-4 space-y-3">
+                <div className="mt-4 space-y-4">
                   <h3 className="text-lg font-semibold text-slate-900">
                     {activeLang === 'en'
                       ? hypothesis.hypothesis_title_en
                       : hypothesis.hypothesis_title_hi}
                   </h3>
 
-                  {/* Recurring Patterns Strip */}
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="rounded-md bg-white px-2.5 py-1 font-semibold text-slate-800 ring-1 ring-slate-200">
+                  {/* Quiet Metadata Strip */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
                       {group.complaintCount} Supporting Tickets
                     </span>
-                    <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800 ring-1 ring-indigo-200">
+                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
                       Mean Similarity:{' '}
                       {(group.meanPairwiseSimilarity * 100).toFixed(1)}%
                     </span>
-                    <span className="rounded-md bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200">
-                      District: {group.dominantDistrict}
+                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                      {group.dominantDistrict}
                     </span>
-                    <span className="rounded-md bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200">
-                      Dept: {group.dominantDepartment}
+                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                      {group.dominantDepartment}
                     </span>
-                    <span className="rounded-md bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200">
-                      Category: {group.dominantCategory}
+                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                      {group.dominantCategory}
                     </span>
-                    <span className="rounded-md bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200">
+                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
                       Span: {group.timeSpanHours}h
                     </span>
                     {group.recurringKeywords.map((kw) => (
                       <span
                         key={kw}
-                        className="rounded-full bg-sky-50 px-2.5 py-0.5 font-medium text-sky-800 ring-1 ring-sky-200"
+                        className="rounded-md bg-slate-100 px-2 py-1 font-medium text-slate-600"
                       >
                         #{kw}
                       </span>
@@ -734,24 +716,23 @@ export function UnassignedDiscoveryPanel({
                   </div>
 
                   {/* Hypothesis Synthesis & Recommended Action */}
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    <div className="rounded-lg border border-slate-200 bg-white p-4">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-indigo-700 uppercase">
-                        <Sparkles className="h-3.5 w-3.5" />
-                        <span>Root-Cause Hypothesis</span>
+                  <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-5 lg:grid-cols-2">
+                    <div>
+                      <div className="text-xs font-medium text-slate-500">
+                        Root-Cause Hypothesis
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-800">
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
                         {activeLang === 'en'
                           ? hypothesis.root_cause_hypothesis_en
                           : hypothesis.root_cause_hypothesis_hi}
                       </p>
                     </div>
 
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-4">
-                      <div className="text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">
+                    <div className="border-t border-slate-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
+                      <div className="text-xs font-medium text-slate-500">
                         Suggested Verification / Preventive Action
                       </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-800">
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
                         {activeLang === 'en'
                           ? hypothesis.recommended_action_en
                           : hypothesis.recommended_action_hi}
@@ -760,16 +741,16 @@ export function UnassignedDiscoveryPanel({
                   </div>
 
                   {/* Uncertainty & Evidence Limitations Callout */}
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-950">
-                    <div className="font-semibold">
-                      Uncertainty & Evidence Limitations
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                    <div className="font-medium">
+                      Uncertainty &amp; Evidence Limitations
                     </div>
                     <p className="mt-1 leading-relaxed">
                       {hypothesis.uncertainty_notes}
                     </p>
-                    <p className="mt-1.5 text-[11px] text-amber-900">
+                    <p className="mt-1.5 text-[11px]">
                       Cited Tickets:{' '}
-                      <span className="font-mono font-semibold">
+                      <span className="font-mono font-medium">
                         {hypothesis.evidence_citations.join(', ')}
                       </span>
                     </p>
@@ -781,25 +762,24 @@ export function UnassignedDiscoveryPanel({
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => toggleExpanded(group.groupId)}
-                      className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
-                      <span className="inline-flex items-center gap-1.5">
-                        <FileSearch className="h-3.5 w-3.5 text-indigo-600" />
+                      <span>
                         Supporting Grievances ({group.complaintCount})
                       </span>
                       {isExpanded ? (
-                        <ChevronUp className="h-4 w-4 text-slate-500" />
+                        <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
                       ) : (
-                        <ChevronDown className="h-4 w-4 text-slate-500" />
+                        <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
                       )}
                     </button>
 
                     {isExpanded && (
-                      <div className="divide-y divide-slate-100 border-t border-slate-200">
+                      <div className="divide-y divide-slate-200 border-t border-slate-200">
                         {group.grievances.map((g) => (
                           <div key={g.id} className="px-4 py-3 text-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono font-semibold text-slate-900">
+                              <span className="font-mono font-medium text-slate-900">
                                 {g.ticket_code}
                               </span>
                               <span className="font-mono text-[11px] text-slate-500">
@@ -817,7 +797,7 @@ export function UnassignedDiscoveryPanel({
 
                   {/* Inline Modify & Accept Form */}
                   {isEditing && editDraft && (
-                    <div className="space-y-3 rounded-lg border border-amber-300 bg-white p-4">
+                    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
                       <div className="text-xs font-semibold text-slate-900">
                         Modify Hypothesis Before Verification
                       </div>
@@ -835,7 +815,7 @@ export function UnassignedDiscoveryPanel({
                           onChange={(e) =>
                             setEditDraft({ ...editDraft, title: e.target.value })
                           }
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -855,7 +835,7 @@ export function UnassignedDiscoveryPanel({
                               rootCause: e.target.value,
                             })
                           }
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -875,7 +855,7 @@ export function UnassignedDiscoveryPanel({
                               rootCauseHi: e.target.value,
                             })
                           }
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -895,7 +875,7 @@ export function UnassignedDiscoveryPanel({
                               recommendedAction: e.target.value,
                             })
                           }
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -916,7 +896,7 @@ export function UnassignedDiscoveryPanel({
                             })
                           }
                           placeholder="e.g., Confirmed ward location and PWD division"
-                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                         />
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -930,10 +910,10 @@ export function UnassignedDiscoveryPanel({
                               editDraft
                             )
                           }
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
                         >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Save Modified Cluster & Link Tickets</span>
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Save Modified Cluster &amp; Link Tickets</span>
                         </button>
                         <button
                           type="button"
@@ -942,7 +922,7 @@ export function UnassignedDiscoveryPanel({
                             setEditingGroupId(null);
                             setEditDraft(null);
                           }}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                         >
                           Cancel
                         </button>
@@ -952,10 +932,10 @@ export function UnassignedDiscoveryPanel({
 
                   {/* Inline Reject Confirmation */}
                   {isRejecting && (
-                    <div className="space-y-2.5 rounded-lg border border-rose-200 bg-white p-4">
+                    <div className="space-y-2.5 rounded-lg border border-red-200 bg-white p-4">
                       <label
                         htmlFor={`reject-reason-${group.groupId}`}
-                        className="block text-xs font-semibold text-rose-900"
+                        className="block text-xs font-medium text-red-900"
                       >
                         Rejection Reason (logged to audit_logs; grievances remain
                         unassigned)
@@ -966,16 +946,16 @@ export function UnassignedDiscoveryPanel({
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
                         placeholder="e.g., Separate unrelated street segments; requires field check"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-rose-500 focus:outline-none"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleRejectHypothesis(item)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
                         >
-                          <XCircle className="h-3.5 w-3.5" />
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Confirm Rejection</span>
                         </button>
                         <button
@@ -985,7 +965,7 @@ export function UnassignedDiscoveryPanel({
                             setRejectingGroupId(null);
                             setRejectReason('');
                           }}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                         >
                           Cancel
                         </button>
@@ -993,7 +973,7 @@ export function UnassignedDiscoveryPanel({
                     </div>
                   )}
 
-                  {/* Officer / Analyst Action Buttons */}
+                  {/* Understated Officer / Analyst Action Buttons */}
                   {!isEditing && !isRejecting && (
                     <div className="flex flex-wrap items-center gap-2.5 pt-1">
                       <button
@@ -1002,14 +982,14 @@ export function UnassignedDiscoveryPanel({
                         onClick={() =>
                           void persistAcceptedHypothesis(item, 'accepted')
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
                       >
                         {isBusy ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Check className="h-3.5 w-3.5" />
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        <span>Accept Hypothesis</span>
+                        <span>Accept</span>
                       </button>
 
                       <button
@@ -1025,9 +1005,9 @@ export function UnassignedDiscoveryPanel({
                             rationale: '',
                           });
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-amber-700 disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
                       >
-                        <Edit3 className="h-3.5 w-3.5" />
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Modify &amp; Accept</span>
                       </button>
 
@@ -1035,9 +1015,9 @@ export function UnassignedDiscoveryPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => setRejectingGroupId(group.groupId)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-rose-700 disabled:opacity-60"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
                       >
-                        <XCircle className="h-3.5 w-3.5" />
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Reject Hypothesis</span>
                       </button>
                     </div>

@@ -1,2 +1,12 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+
+@layer base {
+  html,
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}

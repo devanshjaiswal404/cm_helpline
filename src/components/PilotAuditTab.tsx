@@ -1,18 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
-  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
-  Database,
-  FlaskConical,
-  Layers,
   Loader2,
   Play,
-  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import {
@@ -114,12 +107,12 @@ const PILOT_ROADMAP: RoadmapStage[] = [
 
 function getStagePillClass(status: RoadmapStage['status']): string {
   if (status === 'Completed') {
-    return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
+    return 'border border-emerald-200 bg-emerald-50 text-emerald-700';
   }
   if (status === 'Active') {
-    return 'bg-indigo-50 text-indigo-700 ring-indigo-200';
+    return 'border border-blue-200 bg-blue-50 text-blue-700';
   }
-  return 'bg-slate-100 text-slate-600 ring-slate-200';
+  return 'border border-slate-200 bg-slate-100 text-slate-600';
 }
 
 function formatPct(value: number): string {
@@ -402,32 +395,24 @@ export function PilotAuditTab({
   }, [clusters, telemetry.clusteredCount]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Section A — Live Pilot Telemetry (Computed from Supabase) */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">
-              Section A — Live Pilot Telemetry (Computed from Supabase)
-            </h2>
-          </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            Live Pilot Telemetry (Computed from Supabase)
+          </h2>
           <span className="text-xs text-slate-500">
             Derived strictly from live operational database rows
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                Total Grievances Ingested
-              </span>
-              <span className="rounded-lg border border-sky-100 bg-sky-50 p-2 text-sky-600">
-                <Activity className="h-4 w-4" />
-              </span>
+        <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
+          <div className="p-6">
+            <div className="text-xs font-medium text-slate-500">
+              Total Grievances Ingested
             </div>
-            <div className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+            <div className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
               {loading ? '—' : telemetry.totalGrievances}
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
@@ -437,16 +422,11 @@ export function PilotAuditTab({
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                Clustered vs. Unassigned Split
-              </span>
-              <span className="rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-indigo-600">
-                <Layers className="h-4 w-4" />
-              </span>
+          <div className="p-6 sm:border-l sm:border-slate-200 xl:border-l-0">
+            <div className="text-xs font-medium text-slate-500">
+              Clustered vs. Unassigned Split
             </div>
-            <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+            <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
               {loading
                 ? '—'
                 : telemetry.clusteredPct === null
@@ -454,21 +434,16 @@ export function PilotAuditTab({
                   : `${telemetry.clusteredPct.toFixed(1)}% clustered`}
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
-              {telemetry.clusteredCount} linked &bull;{' '}
+              {telemetry.clusteredCount} linked &middot;{' '}
               {telemetry.unassignedCount} unassigned (cluster_id = null)
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                Officer Cluster Review Breakdown
-              </span>
-              <span className="rounded-lg border border-emerald-100 bg-emerald-50 p-2 text-emerald-600">
-                <ClipboardCheck className="h-4 w-4" />
-              </span>
+          <div className="p-6 sm:border-t sm:border-slate-200 xl:border-t-0">
+            <div className="text-xs font-medium text-slate-500">
+              Officer Cluster Review Breakdown
             </div>
-            <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+            <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
               {loading
                 ? '—'
                 : telemetry.acceptanceRate === null
@@ -476,22 +451,18 @@ export function PilotAuditTab({
                   : `${telemetry.acceptanceRate.toFixed(1)}% accepted`}
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
-              {telemetry.acceptedCount} accepted &bull; {telemetry.modifiedCount}{' '}
-              modified &bull; {telemetry.rejectedCount} rejected &bull;{' '}
+              {telemetry.acceptedCount} accepted &middot;{' '}
+              {telemetry.modifiedCount} modified &middot;{' '}
+              {telemetry.rejectedCount} rejected &middot;{' '}
               {telemetry.pendingCount} pending
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                Total Immutable Audit Events
-              </span>
-              <span className="rounded-lg border border-amber-100 bg-amber-50 p-2 text-amber-600">
-                <ShieldCheck className="h-4 w-4" />
-              </span>
+          <div className="p-6 sm:border-t sm:border-l sm:border-slate-200 xl:border-t-0 xl:border-l-0">
+            <div className="text-xs font-medium text-slate-500">
+              Total Immutable Audit Events
             </div>
-            <div className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
+            <div className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
               {loading ? '—' : telemetry.totalAuditLogs}
             </div>
             <p className="mt-1.5 text-xs text-slate-500">
@@ -504,16 +475,12 @@ export function PilotAuditTab({
       </section>
 
       {/* Section B — Model Evaluation Benchmark (PRD Targets vs. Measured Results) */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <FlaskConical className="h-4 w-4 text-indigo-600" />
-              <h2 className="text-base font-semibold text-slate-900">
-                Section B — Model Evaluation Benchmark (PRD Targets vs. Measured
-                Results)
-              </h2>
-            </div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Model Evaluation Benchmark (PRD Targets vs. Measured Results)
+            </h2>
             <p className="mt-1 text-xs text-slate-600">
               Separates PRD pilot design targets from live benchmark runs on
               the 12-sample bilingual ground-truth set (no fabricated metrics).
@@ -524,7 +491,7 @@ export function PilotAuditTab({
             type="button"
             disabled={evaluating}
             onClick={() => void handleRunEvaluation()}
-            className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
+            className="inline-flex shrink-0 items-center gap-2 self-start rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60 sm:self-center"
           >
             {evaluating ? (
               <>
@@ -548,19 +515,25 @@ export function PilotAuditTab({
           <div
             role="status"
             aria-live="polite"
-            className="mt-4 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs text-indigo-950"
+            className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700"
           >
             Running sample {evalProgress.current} of {evalProgress.total} (
-            <span className="font-mono">{evalProgress.sampleId}</span>)...
+            <span className="font-mono font-medium text-slate-900">
+              {evalProgress.sampleId}
+            </span>
+            )...
           </div>
         )}
 
         {evalError && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900"
+            className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-900"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+              aria-hidden="true"
+            />
             <span>{evalError}</span>
           </div>
         )}
@@ -569,7 +542,7 @@ export function PilotAuditTab({
           <div
             role="status"
             aria-live="polite"
-            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs text-emerald-950"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
           >
             <span>
               Evaluated on <strong>N={evalReport.sampleCount}</strong> labelled
@@ -589,27 +562,27 @@ export function PilotAuditTab({
         )}
 
         {/* Targets vs Measured Results Table */}
-        <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
+        <div className="mt-5 overflow-x-auto rounded-lg border border-slate-200">
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase">
               <tr>
-                <th className="px-4 py-3 font-semibold">Metric</th>
-                <th className="px-4 py-3 font-semibold">
+                <th className="px-5 py-3.5 font-semibold">Metric</th>
+                <th className="px-5 py-3.5 font-semibold">
                   PRD Pilot Target (Design Goal)
                 </th>
-                <th className="px-4 py-3 font-semibold">Measured Result</th>
-                <th className="px-4 py-3 font-semibold">Evaluation Status</th>
+                <th className="px-5 py-3.5 font-semibold">Measured Result</th>
+                <th className="px-5 py-3.5 font-semibold">Evaluation Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
+            <tbody className="divide-y divide-slate-200 bg-white text-slate-700">
               <tr>
-                <td className="px-4 py-3.5 font-semibold text-slate-900">
+                <td className="px-5 py-4 font-medium text-slate-900">
                   Department Classification (Precision / Recall / Macro F1)
                 </td>
-                <td className="px-4 py-3.5 font-mono text-[11px] text-slate-600">
+                <td className="px-5 py-4 font-mono text-[11px] text-slate-600">
                   Macro F1 &ge; 0.85
                 </td>
-                <td className="px-4 py-3.5 font-mono text-[11px]">
+                <td className="px-5 py-4 font-mono text-[11px]">
                   {evalReport ? (
                     <span className="font-semibold text-slate-900">
                       P: {formatPct(evalReport.departmentMetrics.precision)} / R:{' '}
@@ -622,14 +595,14 @@ export function PilotAuditTab({
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3.5">
+                <td className="px-5 py-4">
                   {evalReport ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
                       <CheckCircle2 className="h-3 w-3" />
                       Evaluated (N={evalReport.sampleCount})
                     </span>
                   ) : (
-                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
                       Pending Benchmark Run
                     </span>
                   )}
@@ -637,13 +610,13 @@ export function PilotAuditTab({
               </tr>
 
               <tr>
-                <td className="px-4 py-3.5 font-semibold text-slate-900">
+                <td className="px-5 py-4 font-medium text-slate-900">
                   Category Classification (Precision / Recall / Macro F1)
                 </td>
-                <td className="px-4 py-3.5 font-mono text-[11px] text-slate-600">
+                <td className="px-5 py-4 font-mono text-[11px] text-slate-600">
                   Macro F1 &ge; 0.80
                 </td>
-                <td className="px-4 py-3.5 font-mono text-[11px]">
+                <td className="px-5 py-4 font-mono text-[11px]">
                   {evalReport ? (
                     <span className="font-semibold text-slate-900">
                       P: {formatPct(evalReport.categoryMetrics.precision)} / R:{' '}
@@ -656,14 +629,14 @@ export function PilotAuditTab({
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3.5">
+                <td className="px-5 py-4">
                   {evalReport ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
                       <CheckCircle2 className="h-3 w-3" />
                       Evaluated (N={evalReport.sampleCount})
                     </span>
                   ) : (
-                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
                       Pending Benchmark Run
                     </span>
                   )}
@@ -671,14 +644,14 @@ export function PilotAuditTab({
               </tr>
 
               <tr>
-                <td className="px-4 py-3.5 font-semibold text-slate-900">
+                <td className="px-5 py-4 font-medium text-slate-900">
                   Semantic Duplicate / Cluster Linkage (at threshold{' '}
                   {CLUSTER_MATCH_THRESHOLD.toFixed(2)})
                 </td>
-                <td className="px-4 py-3.5 font-mono text-[11px] text-slate-600">
+                <td className="px-5 py-4 font-mono text-[11px] text-slate-600">
                   Precision &ge; 90.0%
                 </td>
-                <td className="px-4 py-3.5 font-mono text-[11px]">
+                <td className="px-5 py-4 font-mono text-[11px]">
                   {evalReport ? (
                     <span className="font-semibold text-slate-900">
                       P: {formatPct(evalReport.linkageMetrics.precision)} / R:{' '}
@@ -691,14 +664,14 @@ export function PilotAuditTab({
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3.5">
+                <td className="px-5 py-4">
                   {evalReport ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
                       <CheckCircle2 className="h-3 w-3" />
                       Evaluated (N={evalReport.sampleCount})
                     </span>
                   ) : (
-                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
+                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
                       Pending Benchmark Run
                     </span>
                   )}
@@ -710,12 +683,12 @@ export function PilotAuditTab({
 
         {/* Expandable Sample-by-Sample Prediction Audit Table */}
         {evalReport && (
-          <div className="mt-4 rounded-lg border border-slate-200">
+          <div className="mt-5 rounded-lg border border-slate-200">
             <button
               type="button"
               aria-expanded={showSampleBreakdown}
               onClick={() => setShowSampleBreakdown((prev) => !prev)}
-              className="flex w-full items-center justify-between bg-slate-50 px-4 py-2.5 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="flex w-full items-center justify-between bg-slate-50 px-5 py-3 text-left text-xs font-medium text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <span>
                 Sample-by-Sample Prediction Audit Table (
@@ -732,25 +705,25 @@ export function PilotAuditTab({
             {showSampleBreakdown && (
               <div className="overflow-x-auto border-t border-slate-200">
                 <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                  <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500 uppercase">
                     <tr>
-                      <th className="px-4 py-2.5 font-semibold">Sample</th>
-                      <th className="px-4 py-2.5 font-semibold">
+                      <th className="px-5 py-3 font-semibold">Sample</th>
+                      <th className="px-5 py-3 font-semibold">
                         Department (Expected vs. Predicted)
                       </th>
-                      <th className="px-4 py-2.5 font-semibold">
+                      <th className="px-5 py-3 font-semibold">
                         Category (Expected vs. Predicted)
                       </th>
-                      <th className="px-4 py-2.5 font-semibold">
+                      <th className="px-5 py-3 font-semibold">
                         Cluster Linkage
                       </th>
-                      <th className="px-4 py-2.5 font-semibold">Result</th>
+                      <th className="px-5 py-3 font-semibold">Result</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
+                  <tbody className="divide-y divide-slate-200 bg-white text-slate-700">
                     {evalReport.samples.map((row) => (
                       <tr key={row.sample.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 align-top">
+                        <td className="px-5 py-4 align-top">
                           <div className="font-mono font-semibold text-slate-900">
                             {row.sample.id}
                           </div>
@@ -759,7 +732,7 @@ export function PilotAuditTab({
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 align-top">
+                        <td className="px-5 py-4 align-top">
                           <div className="text-[11px] text-slate-500">
                             Exp: {row.sample.expected_department}
                           </div>
@@ -767,7 +740,7 @@ export function PilotAuditTab({
                             className={`mt-0.5 font-medium ${
                               row.departmentPass
                                 ? 'text-emerald-700'
-                                : 'text-rose-700'
+                                : 'text-red-700'
                             }`}
                           >
                             Pred: {row.predictedDepartment}
@@ -780,7 +753,7 @@ export function PilotAuditTab({
                           )}
                         </td>
 
-                        <td className="px-4 py-3 align-top">
+                        <td className="px-5 py-4 align-top">
                           <div className="text-[11px] text-slate-500">
                             Exp: {row.sample.expected_category}
                           </div>
@@ -788,14 +761,14 @@ export function PilotAuditTab({
                             className={`mt-0.5 font-medium ${
                               row.categoryPass
                                 ? 'text-emerald-700'
-                                : 'text-rose-700'
+                                : 'text-red-700'
                             }`}
                           >
                             Pred: {row.predictedCategory}
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 align-top">
+                        <td className="px-5 py-4 align-top">
                           <div className="text-[11px] text-slate-500">
                             Exp:{' '}
                             {row.expectedLinked ? 'Linked' : 'Unassigned'}
@@ -804,7 +777,7 @@ export function PilotAuditTab({
                             className={`mt-0.5 font-medium ${
                               row.linkagePass
                                 ? 'text-emerald-700'
-                                : 'text-rose-700'
+                                : 'text-red-700'
                             }`}
                           >
                             Pred:{' '}
@@ -815,14 +788,14 @@ export function PilotAuditTab({
                           </div>
                         </td>
 
-                        <td className="px-4 py-3 align-top">
+                        <td className="px-5 py-4 align-top">
                           {row.allPass ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
                               <CheckCircle2 className="h-3 w-3" />
                               Pass
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-0.5 text-[11px] font-medium text-red-700">
                               <XCircle className="h-3 w-3" />
                               Miss
                             </span>
@@ -839,15 +812,12 @@ export function PilotAuditTab({
       </section>
 
       {/* 8–12 Week Shadow-Mode Pilot Timeline */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-indigo-600" />
-            <h2 className="text-base font-semibold text-slate-900">
-              8–12 Week Shadow-Mode Pilot Roadmap
-            </h2>
-          </div>
-          <span className="text-xs font-medium text-slate-500">
+      <section className="rounded-xl border border-slate-200 bg-white p-6">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+          <h2 className="text-base font-semibold text-slate-900">
+            8–12 Week Shadow-Mode Pilot Roadmap
+          </h2>
+          <span className="text-xs text-slate-500">
             Phased governance rollout across 3–5 MP districts
           </span>
         </div>
@@ -856,18 +826,15 @@ export function PilotAuditTab({
           {PILOT_ROADMAP.map((stage, idx) => (
             <div
               key={stage.weeks}
-              className="relative flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+              className="flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50/50 p-4"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] text-white">
-                      {idx + 1}
-                    </span>
-                    {stage.weeks}
+                  <span className="text-xs font-semibold text-slate-900">
+                    {idx + 1}. {stage.weeks}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${getStagePillClass(
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${getStagePillClass(
                       stage.status
                     )}`}
                   >
@@ -878,9 +845,7 @@ export function PilotAuditTab({
                 <h3 className="mt-3 text-sm font-semibold text-slate-900">
                   {stage.title}
                 </h3>
-                <p className="mt-0.5 text-xs font-medium text-slate-500">
-                  {stage.scope}
-                </p>
+                <p className="mt-0.5 text-xs text-slate-500">{stage.scope}</p>
                 <p className="mt-2 text-xs leading-relaxed text-slate-700">
                   {stage.deliverables}
                 </p>
@@ -891,23 +856,19 @@ export function PilotAuditTab({
       </section>
 
       {/* Governance Audit Log Table */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Governance Audit Log
-              </h2>
-              <p className="text-xs text-slate-500">
-                PostgreSQL append-only trigger + RLS + atomic RPC transactions
-                (newest first).
-              </p>
-            </div>
+      <section className="rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-5">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Governance Audit Log
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              PostgreSQL append-only trigger + RLS + atomic RPC transactions
+              (newest first).
+            </p>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+          <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
             {sortedAuditLogs.length} record
             {sortedAuditLogs.length === 1 ? '' : 's'}
           </span>
@@ -915,7 +876,7 @@ export function PilotAuditTab({
 
         <div className="overflow-x-auto">
           {loading && sortedAuditLogs.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">
+            <div className="p-8 text-center text-xs text-slate-500">
               Loading governance audit trail...
             </div>
           ) : sortedAuditLogs.length === 0 ? (
@@ -924,15 +885,15 @@ export function PilotAuditTab({
             </div>
           ) : (
             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase">
                 <tr>
-                  <th className="px-6 py-3 font-semibold">Timestamp</th>
-                  <th className="px-6 py-3 font-semibold">Actor Role</th>
-                  <th className="px-6 py-3 font-semibold">Action Type</th>
-                  <th className="px-6 py-3 font-semibold">Details</th>
+                  <th className="px-6 py-3.5 font-semibold">Timestamp</th>
+                  <th className="px-6 py-3.5 font-semibold">Actor Role</th>
+                  <th className="px-6 py-3.5 font-semibold">Action Type</th>
+                  <th className="px-6 py-3.5 font-semibold">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
+              <tbody className="divide-y divide-slate-200 bg-white text-slate-700">
                 {sortedAuditLogs.map((log) => {
                   const linkedCluster = log.cluster_id
                     ? clusterLookup.get(log.cluster_id)
@@ -940,20 +901,20 @@ export function PilotAuditTab({
 
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-6 py-3.5 font-mono text-[11px] text-slate-500">
+                      <td className="whitespace-nowrap px-6 py-4 font-mono text-[11px] text-slate-500">
                         {new Date(log.created_at).toLocaleString()}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-3.5">
-                        <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-200">
+                      <td className="whitespace-nowrap px-6 py-4">
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
                           {log.actor_role}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-6 py-3.5">
-                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-800">
+                      <td className="whitespace-nowrap px-6 py-4">
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
                           {log.action_type}
                         </span>
                       </td>
-                      <td className="px-6 py-3.5 text-slate-700">
+                      <td className="px-6 py-4 text-slate-700">
                         <p className="leading-relaxed">
                           {formatAuditDetails(log.details)}
                         </p>

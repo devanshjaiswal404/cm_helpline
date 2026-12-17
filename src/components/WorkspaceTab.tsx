@@ -1,21 +1,16 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import {
-  AlertOctagon,
   ArrowRight,
   Calendar,
   Check,
   CheckCircle2,
-  ClipboardList,
   Edit3,
-  FileText,
   Info,
   Languages,
   Layers,
   Minus,
   Plus,
-  Quote,
   ShieldAlert,
-  Sparkles,
   TrendingDown,
   TrendingUp,
   XCircle,
@@ -53,15 +48,15 @@ function formatStatusLabel(status: string): string {
 function getReviewStatusBadgeClass(status: string): string {
   const normalized = status.toLowerCase();
   if (normalized === 'accepted' || normalized === 'approved') {
-    return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
+    return 'bg-emerald-50 text-emerald-700';
   }
   if (normalized === 'modified' || normalized === 'in_review') {
-    return 'bg-amber-50 text-amber-700 ring-amber-200';
+    return 'bg-amber-50 text-amber-800';
   }
   if (normalized === 'rejected') {
-    return 'bg-rose-50 text-rose-700 ring-rose-200';
+    return 'bg-red-50 text-red-700';
   }
-  return 'bg-slate-100 text-slate-700 ring-slate-200';
+  return 'bg-slate-100 text-slate-700';
 }
 
 function normalizeInterventionStatus(status: string): InterventionStatus {
@@ -85,22 +80,22 @@ function getNextInterventionStatus(
 
 function getInterventionBadgeClass(status: InterventionStatus): string {
   if (status === 'COMPLETED') {
-    return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
+    return 'bg-emerald-50 text-emerald-700';
   }
   if (status === 'IN_PROGRESS') {
-    return 'bg-indigo-50 text-indigo-700 ring-indigo-200';
+    return 'bg-blue-50 text-blue-700';
   }
-  return 'bg-slate-100 text-slate-700 ring-slate-200';
+  return 'bg-slate-100 text-slate-700';
 }
 
 function getRiskBadgeClass(riskScore: number, falseClosureFlag: boolean): string {
   if (falseClosureFlag || riskScore >= 85) {
-    return 'bg-rose-100 text-rose-800 ring-rose-200';
+    return 'bg-red-50 text-red-700';
   }
   if (riskScore >= 70) {
-    return 'bg-amber-100 text-amber-800 ring-amber-200';
+    return 'bg-amber-50 text-amber-800';
   }
-  return 'bg-sky-100 text-sky-800 ring-sky-200';
+  return 'bg-slate-100 text-slate-700';
 }
 
 function toDateInputValue(isoString: string | null | undefined): string {
@@ -450,8 +445,8 @@ export function WorkspaceTab({
           refreshData={refreshData}
           onClusterCreated={onSelectCluster}
         />
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-          <Layers className="mx-auto h-8 w-8 text-slate-400" />
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+          <Layers className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
           <h3 className="mt-3 text-base font-semibold text-slate-900">
             No Root-Cause Clusters Available
           </h3>
@@ -473,24 +468,24 @@ export function WorkspaceTab({
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left Column: Scrollable Cluster List */}
-      <aside className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-4">
-        <div className="border-b border-slate-200 px-4 py-3.5">
+      {/* Left Column: Clean Hairline Cluster List */}
+      <aside className="flex flex-col rounded-xl border border-slate-200 bg-white lg:col-span-4">
+        <div className="border-b border-slate-200 px-5 py-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-900">
-              Prioritized Root-Cause Clusters
+              Prioritized Clusters
             </h3>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
               {sortedClusters.length} total
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
             Sorted by risk score descending
-            {unassignedCount > 0 ? ` • ${unassignedCount} unassigned pending review` : ''}
+            {unassignedCount > 0 ? ` • ${unassignedCount} unassigned` : ''}
           </p>
         </div>
 
-        <div className="max-h-[calc(100vh-15rem)] space-y-2.5 overflow-y-auto p-3">
+        <div className="max-h-[calc(100vh-15rem)] divide-y divide-slate-200 overflow-y-auto">
           {sortedClusters.map((cluster) => {
             const isSelected = cluster.id === selectedCluster.id;
             const riskBadgeClass = getRiskBadgeClass(
@@ -506,10 +501,10 @@ export function WorkspaceTab({
                   onSelectCluster(cluster.id);
                   setActionMessage(null);
                 }}
-                className={`w-full rounded-lg border p-3.5 text-left transition-all ${
+                className={`w-full border-l-2 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   isSelected
-                    ? 'border-indigo-500 bg-indigo-50/50 ring-2 ring-indigo-500/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/80'
+                    ? 'border-l-blue-600 bg-blue-50/50'
+                    : 'border-l-transparent bg-white hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -517,12 +512,12 @@ export function WorkspaceTab({
                     <div className="text-xs font-semibold text-slate-900">
                       {cluster.district} — {cluster.block_ward}
                     </div>
-                    <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                    <div className="mt-0.5 text-[11px] text-slate-500">
                       {cluster.department}
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ring-1 ${riskBadgeClass}`}
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${riskBadgeClass}`}
                   >
                     Risk {cluster.risk_score}
                   </span>
@@ -532,9 +527,9 @@ export function WorkspaceTab({
                   {cluster.title}
                 </p>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${getReviewStatusBadgeClass(
+                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${getReviewStatusBadgeClass(
                       cluster.review_status
                     )}`}
                   >
@@ -542,8 +537,7 @@ export function WorkspaceTab({
                   </span>
 
                   {cluster.false_closure_flag && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-2xs">
-                      <AlertOctagon className="h-2.5 w-2.5" />
+                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                       Force-Closure Signal
                     </span>
                   )}
@@ -563,46 +557,43 @@ export function WorkspaceTab({
             className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
               actionMessage.type === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-rose-200 bg-rose-50 text-rose-900'
+                : 'border-red-200 bg-red-50 text-red-900'
             }`}
           >
             {actionMessage.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
             ) : (
-              <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
+              <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
             )}
             <span>{actionMessage.text}</span>
           </div>
         )}
 
         {/* Header + Bilingual Root-Cause Card */}
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold tracking-wide text-indigo-700 uppercase">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="font-medium text-slate-700">
                   {selectedCluster.district} • {selectedCluster.block_ward}
                 </span>
-                <span className="text-xs text-slate-400">•</span>
-                <span className="text-xs font-medium text-slate-600">
-                  {selectedCluster.department}
-                </span>
+                <span>•</span>
+                <span>{selectedCluster.department}</span>
               </div>
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-xl font-semibold tracking-tight text-slate-900">
                 {selectedCluster.title}
               </h2>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${getReviewStatusBadgeClass(
+                  className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-medium ${getReviewStatusBadgeClass(
                     selectedCluster.review_status
                   )}`}
                 >
                   Review: {formatStatusLabel(selectedCluster.review_status)}
                 </span>
                 {selectedCluster.false_closure_flag && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">
-                    <AlertOctagon className="h-3 w-3" />
+                  <span className="rounded-md bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
                     Force-Closure Signal
                   </span>
                 )}
@@ -620,9 +611,9 @@ export function WorkspaceTab({
                 type="button"
                 aria-pressed={languageMode === 'en'}
                 onClick={() => setLanguageMode('en')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   languageMode === 'en'
-                    ? 'bg-white text-slate-900 shadow-2xs'
+                    ? 'bg-white text-slate-900'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -632,9 +623,9 @@ export function WorkspaceTab({
                 type="button"
                 aria-pressed={languageMode === 'hi'}
                 onClick={() => setLanguageMode('hi')}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   languageMode === 'hi'
-                    ? 'bg-white text-slate-900 shadow-2xs'
+                    ? 'bg-white text-slate-900'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -643,86 +634,82 @@ export function WorkspaceTab({
             </div>
           </div>
 
-          {/* Cluster Key Metrics */}
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <div className="text-[11px] font-medium text-slate-500 uppercase">
-                Risk Score
-              </div>
-              <div className="mt-0.5 text-lg font-bold text-slate-900">
+          {/* Cluster Key Metrics (Clean Hairline Row) */}
+          <div className="mt-5 grid grid-cols-2 divide-y divide-slate-200 rounded-lg border border-slate-200 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">Risk Score</div>
+              <div className="mt-0.5 text-lg font-semibold text-slate-900">
                 {selectedCluster.risk_score}/100
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <div className="text-[11px] font-medium text-slate-500 uppercase">
-                Repeat Rate
-              </div>
-              <div className="mt-0.5 text-lg font-bold text-slate-900">
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">Repeat Rate</div>
+              <div className="mt-0.5 text-lg font-semibold text-slate-900">
                 {selectedCluster.repeat_rate}%
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <div className="text-[11px] font-medium text-slate-500 uppercase">
-                7-Day Spike
-              </div>
-              <div className="mt-0.5 text-lg font-bold text-rose-700">
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">7-Day Spike</div>
+              <div className="mt-0.5 text-lg font-semibold text-slate-900">
                 +{selectedCluster.spike_pct}%
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <div className="text-[11px] font-medium text-slate-500 uppercase">
-                Linked Tickets
-              </div>
-              <div className="mt-0.5 text-lg font-bold text-slate-900">
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">Linked Tickets</div>
+              <div className="mt-0.5 text-lg font-semibold text-slate-900">
                 {linkedGrievances.length}
               </div>
             </div>
           </div>
 
-          {/* Root Cause Synthesis */}
-          <div className="mt-5 rounded-lg border border-indigo-100 bg-indigo-50/40 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-indigo-800 uppercase">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
+          {/* Root Cause Synthesis & Recommended Action */}
+          <div className="mt-5 space-y-4 border-t border-slate-200 pt-5">
+            <div>
+              <div className="text-xs font-medium text-slate-500">
                 {languageMode === 'en'
                   ? 'Root-Cause Synthesis (English)'
                   : 'मूल कारण विश्लेषण (हिंदी)'}
-              </span>
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
+                {languageMode === 'en'
+                  ? selectedCluster.root_cause_en
+                  : selectedCluster.root_cause_hi}
+              </p>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-800">
-              {languageMode === 'en'
-                ? selectedCluster.root_cause_en
-                : selectedCluster.root_cause_hi}
-            </p>
+
+            <div className="border-t border-slate-200 pt-4">
+              <div className="text-xs font-medium text-slate-500">
+                Recommended Preventive Intervention
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
+                {selectedCluster.recommended_action}
+              </p>
+            </div>
           </div>
         </div>
 
         {/* Explainable Evidence Section */}
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Quote className="h-4 w-4 text-indigo-600" />
-              <h3 className="text-base font-semibold text-slate-900">
-                Explainable Evidence & Redacted Citizen Snippets
-              </h3>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-              <FileText className="h-3.5 w-3.5 text-slate-500" />
+            <h3 className="text-base font-semibold text-slate-900">
+              Explainable Evidence &amp; Redacted Citizen Snippets
+            </h3>
+            <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
               {linkedGrievances.length} linked grievance
               {linkedGrievances.length === 1 ? '' : 's'}
             </span>
           </div>
 
-          <div className="mt-4 space-y-2.5">
+          <div className="mt-4 divide-y divide-slate-200 border-t border-slate-200">
             {(selectedCluster.evidence_quotes ?? []).length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="pt-4 text-xs text-slate-500">
                 No redacted evidence quotes stored for this cluster.
               </p>
             ) : (
               selectedCluster.evidence_quotes.map((quote, idx) => (
                 <blockquote
                   key={idx}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700"
+                  className="py-3 text-sm leading-relaxed text-slate-700"
                 >
                   “{quote}”
                 </blockquote>
@@ -731,29 +718,16 @@ export function WorkspaceTab({
           </div>
         </div>
 
-        {/* Recommended Preventive Intervention */}
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-6 shadow-xs">
-          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
-            <ClipboardList className="h-4 w-4 text-emerald-700" />
-            <h3>Recommended Preventive Intervention</h3>
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-slate-800">
-            {selectedCluster.recommended_action}
-          </p>
-        </div>
-
         {/* Officer Feedback Loop */}
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                Officer Feedback & Validation Loop
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Acting as <strong className="text-slate-700">{actorRole}</strong>.
-                All review decisions write an immutable record to audit logs.
-              </p>
-            </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">
+              Officer Feedback &amp; Validation Loop
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Acting as <strong className="font-medium text-slate-700">{actorRole}</strong>.
+              Review decisions are logged atomically to the audit trail.
+            </p>
           </div>
 
           <div className="mt-4">
@@ -769,7 +743,7 @@ export function WorkspaceTab({
               value={feedbackNote}
               onChange={(e) => setFeedbackNote(e.target.value)}
               placeholder="e.g., Confirmed feeder valve failure during field inspection; dispatch order issued."
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
             />
           </div>
 
@@ -780,9 +754,9 @@ export function WorkspaceTab({
               onClick={() =>
                 void handleReviewDecision('accepted', 'Accepted root cause')
               }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Check className="h-3.5 w-3.5" />
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Accept Root Cause</span>
             </button>
 
@@ -792,9 +766,9 @@ export function WorkspaceTab({
               onClick={() =>
                 void handleReviewDecision('modified', 'Marked modified')
               }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Edit3 className="h-3.5 w-3.5" />
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Mark Modified</span>
             </button>
 
@@ -804,16 +778,16 @@ export function WorkspaceTab({
               onClick={() =>
                 void handleReviewDecision('rejected', 'Rejected root cause')
               }
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <XCircle className="h-3.5 w-3.5" />
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reject</span>
             </button>
           </div>
         </div>
 
         {/* Intervention Tracker */}
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-semibold text-slate-900">
@@ -824,12 +798,12 @@ export function WorkspaceTab({
                 COMPLETED) or log a new preventive action.
               </p>
             </div>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+            <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
               {clusterInterventions.length} tracked
             </span>
           </div>
 
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-4">
             {clusterInterventions.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
                 No interventions logged for this cluster yet. Use the form below
@@ -849,19 +823,19 @@ export function WorkspaceTab({
                 return (
                   <div
                     key={item.id}
-                    className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4"
+                    className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
                   >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${getInterventionBadgeClass(
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${getInterventionBadgeClass(
                               normalizedStatus
                             )}`}
                           >
                             {normalizedStatus}
                           </span>
-                          <span className="text-xs font-medium text-slate-500">
+                          <span className="text-xs text-slate-500">
                             {item.assigned_dept}
                           </span>
                         </div>
@@ -875,16 +849,16 @@ export function WorkspaceTab({
                         )}
                         <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500">
                           <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-3 w-3 text-slate-400" />
+                            <Calendar className="h-3 w-3 text-slate-400" aria-hidden="true" />
                             Started:{' '}
-                            <strong className="text-slate-700">
+                            <strong className="font-medium text-slate-700">
                               {formatDisplayDate(item.started_at)}
                             </strong>
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-3 w-3 text-slate-400" />
+                            <Calendar className="h-3 w-3 text-slate-400" aria-hidden="true" />
                             Completed:{' '}
-                            <strong className="text-slate-700">
+                            <strong className="font-medium text-slate-700">
                               {formatDisplayDate(item.completed_at)}
                             </strong>
                           </span>
@@ -910,9 +884,9 @@ export function WorkspaceTab({
                               });
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                         >
-                          <Edit3 className="h-3 w-3" />
+                          <Edit3 className="h-3 w-3" aria-hidden="true" />
                           <span>
                             {isEditingItem ? 'Cancel' : 'Edit Dates'}
                           </span>
@@ -923,18 +897,18 @@ export function WorkspaceTab({
                             type="button"
                             disabled={advancingId === item.id}
                             onClick={() => void handleAdvanceIntervention(item)}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <span>
                               {advancingId === item.id
                                 ? 'Updating...'
                                 : `Move to ${nextStatus}`}
                             </span>
-                            <ArrowRight className="h-3.5 w-3.5" />
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         ) : (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Completed
                           </span>
                         )}
@@ -943,7 +917,7 @@ export function WorkspaceTab({
 
                     {/* Inline Date & Status Editor */}
                     {isEditingItem && editInterventionDraft && (
-                      <div className="grid grid-cols-1 gap-3 rounded-lg border border-indigo-200 bg-white p-3.5 sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5 sm:grid-cols-3">
                         <div>
                           <label
                             htmlFor={`edit-status-${item.id}`}
@@ -960,7 +934,7 @@ export function WorkspaceTab({
                                 status: e.target.value as InterventionStatus,
                               })
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
                           >
                             <option value="PLANNED">PLANNED</option>
                             <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -985,7 +959,7 @@ export function WorkspaceTab({
                                 startedDate: e.target.value,
                               })
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
 
@@ -1006,7 +980,7 @@ export function WorkspaceTab({
                                 completedDate: e.target.value,
                               })
                             }
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
 
@@ -1028,7 +1002,7 @@ export function WorkspaceTab({
                               })
                             }
                             placeholder="e.g., Backdated field commissioning date"
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
 
@@ -1039,7 +1013,7 @@ export function WorkspaceTab({
                             onClick={() =>
                               void handleSaveInterventionDates(item)
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
                           >
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Save Dates &amp; Status</span>
@@ -1049,20 +1023,20 @@ export function WorkspaceTab({
                     )}
 
                     {/* Observed Post-Intervention Trend (Before vs. After) */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+                    <div className="border-t border-slate-200 pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold tracking-wide text-slate-700 uppercase">
+                        <span className="text-[11px] font-medium text-slate-600">
                           Observed Post-Intervention Trend (Before vs. After)
                         </span>
 
                         {impact.status === 'insufficient_data' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                            <Info className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            <Info className="h-3 w-3" aria-hidden="true" />
                             Insufficient data
                           </span>
                         ) : impact.trend === 'decreased' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                            <TrendingDown className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            <TrendingDown className="h-3 w-3" aria-hidden="true" />
                             Observed Decrease ({impact.deltaCount}
                             {impact.percentChange !== null
                               ? `, ${impact.percentChange.toFixed(1)}%`
@@ -1070,8 +1044,8 @@ export function WorkspaceTab({
                             )
                           </span>
                         ) : impact.trend === 'increased' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-200">
-                            <TrendingUp className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                            <TrendingUp className="h-3 w-3" aria-hidden="true" />
                             Observed Increase (+{impact.deltaCount}
                             {impact.percentChange !== null
                               ? `, +${impact.percentChange.toFixed(1)}%`
@@ -1079,22 +1053,22 @@ export function WorkspaceTab({
                             )
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
-                            <Minus className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            <Minus className="h-3 w-3" aria-hidden="true" />
                             Observed Stable (0, 0.0%)
                           </span>
                         )}
                       </div>
 
                       {impact.status === 'insufficient_data' ? (
-                        <p className="mt-2 text-xs text-slate-600">
+                        <p className="mt-1.5 text-xs text-slate-500">
                           {impact.reason}
                         </p>
                       ) : (
-                        <div className="mt-2.5 space-y-2">
+                        <div className="mt-2 space-y-2">
                           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                              <div className="text-[11px] font-medium text-slate-500">
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                              <div className="text-[11px] text-slate-500">
                                 Before ({impact.windowDays} days)
                               </div>
                               <div className="mt-0.5 font-semibold text-slate-900">
@@ -1103,8 +1077,8 @@ export function WorkspaceTab({
                                 {impact.beforeDailyRate.toFixed(2)}/day)
                               </div>
                             </div>
-                            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-                              <div className="text-[11px] font-medium text-slate-500">
+                            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                              <div className="text-[11px] text-slate-500">
                                 After ({impact.windowDays} days)
                               </div>
                               <div className="mt-0.5 font-semibold text-slate-900">
@@ -1132,9 +1106,9 @@ export function WorkspaceTab({
           {/* Log New Preventive Action Form */}
           <form
             onSubmit={(e) => void handleCreateIntervention(e)}
-            className="mt-6 rounded-lg border border-slate-200 bg-slate-50/60 p-4"
+            className="mt-6 border-t border-slate-200 pt-5"
           >
-            <h4 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
+            <h4 className="text-xs font-semibold text-slate-900">
               Log New Preventive Action
             </h4>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1152,7 +1126,7 @@ export function WorkspaceTab({
                   value={newActionTitle}
                   onChange={(e) => setNewActionTitle(e.target.value)}
                   placeholder="e.g., Deploy portable chlorinator and replace booster NRV"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                 />
               </div>
 
@@ -1169,7 +1143,7 @@ export function WorkspaceTab({
                   value={newAssignedDept}
                   onChange={(e) => setNewAssignedDept(e.target.value)}
                   placeholder={selectedCluster.department}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                 />
               </div>
 
@@ -1186,7 +1160,7 @@ export function WorkspaceTab({
                   value={newOfficerNotes}
                   onChange={(e) => setNewOfficerNotes(e.target.value)}
                   placeholder="Timeline, field unit, or SLA target"
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                 />
               </div>
 
@@ -1211,7 +1185,7 @@ export function WorkspaceTab({
                       if (!newCompletedDate) setNewCompletedDate(today);
                     }
                   }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                 >
                   <option value="PLANNED">PLANNED</option>
                   <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -1232,7 +1206,7 @@ export function WorkspaceTab({
                     type="date"
                     value={newStartedDate}
                     onChange={(e) => setNewStartedDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                   />
                 </div>
 
@@ -1248,19 +1222,19 @@ export function WorkspaceTab({
                     type="date"
                     value={newCompletedDate}
                     onChange={(e) => setNewCompletedDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 flex justify-end">
+            <div className="mt-4 flex justify-end">
               <button
                 type="submit"
                 disabled={submittingIntervention}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   {submittingIntervention
                     ? 'Saving...'
