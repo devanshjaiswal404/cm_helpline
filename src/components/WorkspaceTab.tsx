@@ -448,11 +448,12 @@ export function WorkspaceTab({
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
           <Layers className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
           <h3 className="mt-3 text-base font-semibold text-slate-900">
-            No Root-Cause Clusters Available
+            No Live Root-Cause Clusters Yet
           </h3>
           <p className="mt-1 text-sm text-slate-500">
-            Seed or discover root-cause clusters from unassigned grievances
-            above to inspect bilingual briefs and manage interventions.
+            No live grievances or root-cause clusters recorded yet. Submit real
+            grievances in the Intake tab and run Pattern Discovery above to
+            investigate emerging clusters.
           </p>
         </div>
       </div>

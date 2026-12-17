@@ -246,6 +246,7 @@ export async function fetchUnassignedGrievanceEmbeddings(): Promise<
   const { data, error } = await supabase
     .from('grievances')
     .select('id, embedding')
+    .eq('is_demo', false)
     .is('cluster_id', null);
 
   if (error) {

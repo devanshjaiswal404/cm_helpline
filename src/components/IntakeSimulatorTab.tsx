@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -61,16 +61,6 @@ const INITIAL_PIPELINE: PipelineState = {
   errorMessage: null,
 };
 
-const SAMPLE_BHOPAL_HINGLISH = {
-  district: 'Bhopal',
-  text: 'Name: Rohit Sahu, Mob: +91 98261 45099, ID: 4512 8890 1234. Kolar Road Ward 80 Lane 6 mein subah se bahut ganda aur mitti wala pani aa raha hai. Booster valve ke paas leakage ki wajah se pressure bhi bilkul kam hai.',
-};
-
-const SAMPLE_JABALPUR_HINDI = {
-  district: 'Jabalpur',
-  text: 'नाम: मीना देवी, मोबाइल: 9425166700। सिविल लाइंस राशन दुकान पर ई-पॉस मशीन अंगूठा नहीं ले रही है और बिना राशन दिए मेरी 181 शिकायत 1 दिन में बंद कर दी गई।',
-};
-
 function StepBadge({ status }: { status: StepStatus }) {
   if (status === 'running') {
     return (
@@ -111,7 +101,7 @@ export function IntakeSimulatorTab({
   onOpenCluster,
 }: IntakeSimulatorTabProps) {
   const [rawText, setRawText] = useState('');
-  const [district, setDistrict] = useState('Bhopal');
+  const [district, setDistrict] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [pipeline, setPipeline] = useState<PipelineState>(INITIAL_PIPELINE);
 
@@ -175,16 +165,10 @@ export function IntakeSimulatorTab({
     [grievances]
   );
 
-  const loadSample = useCallback((sample: { district: string; text: string }) => {
-    setDistrict(sample.district);
-    setRawText(sample.text);
-    setPipeline(INITIAL_PIPELINE);
-  }, []);
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = rawText.trim();
-    if (!trimmed) return;
+    if (!trimmed || !district) return;
 
     setIsRunning(true);
     setPipeline({
@@ -290,7 +274,7 @@ export function IntakeSimulatorTab({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left Column: Intake Form & Simple Sample Presets */}
+        {/* Left Column: Intake Form */}
         <section className="xl:col-span-5">
           <div className="rounded-xl border border-slate-200 bg-white p-6">
             <h2 className="text-base font-semibold text-slate-900">
@@ -299,26 +283,6 @@ export function IntakeSimulatorTab({
             <p className="mt-1 text-xs text-slate-600">
               Local PII redaction, bilingual triage, and pgvector linkage (&ge; {thresholdPctLabel}).
             </p>
-
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={isRunning}
-                onClick={() => loadSample(SAMPLE_BHOPAL_HINGLISH)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
-              >
-                Sample 1: Bhopal Water
-              </button>
-
-              <button
-                type="button"
-                disabled={isRunning}
-                onClick={() => loadSample(SAMPLE_JABALPUR_HINDI)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
-              >
-                Sample 2: Jabalpur Ration
-              </button>
-            </div>
 
             <form
               onSubmit={(e) => void handleSubmit(e)}
@@ -333,11 +297,15 @@ export function IntakeSimulatorTab({
                 </label>
                 <select
                   id="sim-district"
+                  required
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
                   disabled={isRunning}
                   className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 focus:outline-none"
                 >
+                  <option value="" disabled>
+                    Select a district...
+                  </option>
                   {districtOptions.map((d) => (
                     <option key={d} value={d}>
                       {d}
@@ -367,7 +335,7 @@ export function IntakeSimulatorTab({
 
               <button
                 type="submit"
-                disabled={isRunning || !rawText.trim()}
+                disabled={isRunning || !rawText.trim() || !district}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isRunning ? (
@@ -753,7 +721,7 @@ export function IntakeSimulatorTab({
 
         {unassignedGrievances.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-500">
-            No unassigned grievances in queue. Unmatched intakes below the{' '}
+            No live unassigned grievances in queue. Unmatched intakes below the{' '}
             {thresholdPctLabel} similarity threshold will appear here.
           </div>
         ) : (

@@ -40,14 +40,17 @@ async function fetchAllDashboardData(): Promise<FetchResult> {
       supabase
         .from('clusters')
         .select(CLUSTER_SELECT_COLUMNS)
+        .eq('is_demo', false)
         .order('risk_score', { ascending: false }),
       supabase
         .from('grievances')
         .select(GRIEVANCE_SELECT_COLUMNS)
+        .eq('is_demo', false)
         .order('created_at', { ascending: false }),
       supabase
         .from('interventions')
         .select(INTERVENTION_SELECT_COLUMNS)
+        .eq('is_demo', false)
         .order('created_at', { ascending: false }),
       supabase
         .from('audit_logs')

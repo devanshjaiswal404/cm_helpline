@@ -460,7 +460,9 @@ export function OverviewTab({
             {!loading && filteredClusters.length === 0 && (
               <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-900/5">
                 <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-700">
-                  No root-cause clusters match the selected filters.
+                  {!filtersActive && clusters.length === 0
+                    ? 'No live grievances or clusters recorded yet.'
+                    : 'No root-cause clusters match the selected filters.'}
                 </div>
               </div>
             )}
@@ -491,7 +493,9 @@ export function OverviewTab({
               </div>
             ) : sortedTrendAlerts.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-                No trend alerts for current filter selection.
+                {!filtersActive && clusters.length === 0
+                  ? 'No live grievances recorded yet.'
+                  : 'No trend alerts for current filter selection.'}
               </div>
             ) : (
               <div className="divide-y divide-slate-200 border-t border-slate-200">
@@ -549,46 +553,54 @@ export function OverviewTab({
               </p>
             </div>
 
-            <div className="h-64 w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={volumeChartData}
-                  margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis
-                    dataKey="district"
-                    tick={{ fill: '#475569', fontSize: 12 }}
-                    axisLine={{ stroke: '#cbd5e1' }}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fill: '#475569', fontSize: 12 }}
-                    axisLine={{ stroke: '#cbd5e1' }}
-                  />
-                  <RechartsTooltip
-                    contentStyle={{
-                      borderRadius: '0.5rem',
-                      borderColor: '#e2e8f0',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar
-                    dataKey="prev23Days"
-                    name="Previous 23 Days"
-                    fill="#94a3b8"
-                    radius={[4, 4, 0, 0]}
-                  />
-                  <Bar
-                    dataKey="last7Days"
-                    name="Last 7 Days"
-                    fill="#2563eb"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {!loading && filteredGrievances.length === 0 ? (
+              <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                {!filtersActive && grievances.length === 0
+                  ? 'No live grievances recorded yet.'
+                  : 'No grievances match the selected filters.'}
+              </div>
+            ) : (
+              <div className="h-64 w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={volumeChartData}
+                    margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="district"
+                      tick={{ fill: '#475569', fontSize: 12 }}
+                      axisLine={{ stroke: '#cbd5e1' }}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fill: '#475569', fontSize: 12 }}
+                      axisLine={{ stroke: '#cbd5e1' }}
+                    />
+                    <RechartsTooltip
+                      contentStyle={{
+                        borderRadius: '0.5rem',
+                        borderColor: '#e2e8f0',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Bar
+                      dataKey="prev23Days"
+                      name="Previous 23 Days"
+                      fill="#94a3b8"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="last7Days"
+                      name="Last 7 Days"
+                      fill="#2563eb"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
         </div>
       </section>

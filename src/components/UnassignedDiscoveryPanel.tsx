@@ -21,14 +21,11 @@ import {
 } from '../lib/discovery';
 import {
   generateRootCauseHypothesis,
-  getEmbedding,
   type RootCauseHypothesis,
 } from '../lib/gemini';
-import { redactPII } from '../lib/privacy';
 import {
   acceptDiscoveryHypothesisWithAudit,
   fetchUnassignedGrievanceEmbeddings,
-  intakeGrievanceWithAudit,
   rejectDiscoveryHypothesisWithAudit,
 } from '../services/grievanceService';
 import type { Grievance } from '../types';
@@ -91,36 +88,6 @@ const DISTRICT_COORDS: Record<string, [number, number]> = {
   gwalior: [26.2183, 78.1828],
 };
 
-const DEMO_UNASSIGNED_SAMPLES = [
-  {
-    district: 'Gwalior',
-    block_ward: 'Thatipur Road Ward 24',
-    department: 'Public Works (PWD)',
-    category: 'Road & Culvert Damage',
-    language: 'Hindi',
-    rawText:
-      'नाम: संजय श्रीवास्तव, मोबाइल: 9826511220। ग्वालियर थाटीपुर मुख्य मार्ग पर पुलिया के पास सड़क पूरी तरह धंस गई है और गहरे गड्ढों में पानी भरने से रोज़ दोपहिया वाहन फिसल रहे हैं।',
-  },
-  {
-    district: 'Gwalior',
-    block_ward: 'Thatipur Road Ward 24',
-    department: 'Public Works (PWD)',
-    category: 'Road & Culvert Damage',
-    language: 'Hinglish',
-    rawText:
-      'Name: Pooja Tomar, Mob: +91 94251 88990. Thatipur Main Road Gwalior mein culvert slab tootne se 3 feet gehre gaddhe ho gaye hain. Ambulance aur school bus nikalne mein bahut khatra hai.',
-  },
-  {
-    district: 'Gwalior',
-    block_ward: 'Thatipur Road Ward 24',
-    department: 'Public Works (PWD)',
-    category: 'Road & Culvert Damage',
-    language: 'English',
-    rawText:
-      'Name: Vikram Bhadoria, ID: 5512 4401 8899. Broken storm culvert slab and deep potholes near Thatipur intersection in Gwalior caused two scooter accidents this week. Urgent PWD road repair needed.',
-  },
-] as const;
-
 function resolveDistrictCoordinates(district: string): [number, number] {
   const key = district.trim().toLowerCase();
   return DISTRICT_COORDS[key] ?? [23.2599, 77.4126];
@@ -162,7 +129,6 @@ export function UnassignedDiscoveryPanel({
   onClusterCreated,
 }: UnassignedDiscoveryPanelProps) {
   const [discovering, setDiscovering] = useState(false);
-  const [loadingSamples, setLoadingSamples] = useState(false);
   const [analysisResult, setAnalysisResult] =
     useState<DiscoveryAnalysisResult | null>(null);
   const [candidates, setCandidates] = useState<CandidateHypothesisItem[]>([]);
@@ -181,64 +147,6 @@ export function UnassignedDiscoveryPanel({
   const toggleExpanded = (groupId: string) => {
     setExpandedGroupIds((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
-
-  const handleLoadDemoSamples = useCallback(async () => {
-    setLoadingSamples(true);
-    setBannerMessage(null);
-
-    try {
-      const createdCodes: string[] = [];
-      const baseStamp = Date.now().toString().slice(-5);
-
-      for (let i = 0; i < DEMO_UNASSIGNED_SAMPLES.length; i++) {
-        const sample = DEMO_UNASSIGNED_SAMPLES[i];
-        const { redactedText, redactedItems } = redactPII(sample.rawText);
-        const embedding = await getEmbedding(redactedText);
-        const ticketCode = `CM181-GWL-${baseStamp}-${i + 1}`;
-        const createdAt = new Date(
-          Date.now() - (2 - i) * 6 * 60 * 60 * 1000
-        ).toISOString();
-
-        await intakeGrievanceWithAudit({
-          ticketCode,
-          redactedText,
-          language: sample.language,
-          district: sample.district,
-          blockWard: sample.block_ward,
-          department: sample.department,
-          category: sample.category,
-          status: 'Open',
-          reopenCount: i === 0 ? 1 : 0,
-          daysToClose: null,
-          clusterId: null,
-          embedding,
-          createdAt,
-          similarity: null,
-          threshold: 0.75,
-          redactedCount: redactedItems.length,
-          auditNote: 'Ingested via demo intake helper.',
-        });
-
-        createdCodes.push(ticketCode);
-      }
-
-      await refreshData();
-      setBannerMessage({
-        type: 'success',
-        text: `Ingested 3 redacted unassigned grievances (${createdCodes.join(', ')}) via real PII redaction & /api/gemini embeddings. Click "Run Pattern Discovery" to analyze them.`,
-      });
-    } catch (err) {
-      setBannerMessage({
-        type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Failed to ingest sample unassigned complaints.',
-      });
-    } finally {
-      setLoadingSamples(false);
-    }
-  }, [refreshData]);
 
   const handleRunDiscovery = useCallback(async () => {
     setDiscovering(true);
@@ -485,24 +393,7 @@ export function UnassignedDiscoveryPanel({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled={loadingSamples || discovering}
-            onClick={() => void handleLoadDemoSamples()}
-            title="Demo intake helper: runs real client-side PII redaction, /api/gemini embedding, and Supabase insert with cluster_id = null"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loadingSamples && (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" aria-hidden="true" />
-            )}
-            <span>
-              {loadingSamples
-                ? 'Ingesting 3 Samples...'
-                : 'Load 3 Related Unassigned Sample Complaints'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={discovering || loadingSamples}
+            disabled={discovering}
             onClick={() => void handleRunDiscovery()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
